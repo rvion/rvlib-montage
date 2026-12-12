@@ -6,7 +6,8 @@ export default defineRepo({
     speaksAs: 'rvion',
     visibility: 'public',
     venues: [],
-    defaults: { test: { inputs: ['tests', 'src', 'package.json', 'bunfig.toml'] } },
+    // README.md and docs/: the language reference's test holds them to src/language.ts
+    defaults: { test: { inputs: ['tests', 'src', 'package.json', 'bunfig.toml', 'README.md', 'docs'] } },
     // staged paths that may never enter git: local state, big derived output
     hooks: {
         blockedPaths: ['.comfy-ts/hosts/', '.comfy-ts/cache/', '.comfy-ts/outputs/', '.montage/'],

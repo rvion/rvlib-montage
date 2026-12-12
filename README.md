@@ -120,13 +120,15 @@ export default defineMontage({
 
 A project CLI still works: the `cli` script of `package.json` answers `<cli> commands --json` with its film rows, and a kind of the config wins on the same name.
 
+<!-- language: written by `bun scripts/language.ts` from src/language.ts; edit there, never here -->
 ## The language
 
 ```
 # a comment, on its own line or after the words
 trailer launch
 size 1280x720
-fps 30
+thumbnail launch-thumbnail.jpg
+endcard launch-endcard.png
 music assets/theme.mp3 from 2s fade-out 1s
 
 shot open 2.5s
@@ -141,35 +143,441 @@ shot rally 3s
   cut fade 0.4s
 ```
 
-**The header.** `trailer <name>`, `size WxH`, `fps`, `thumbnail <image>` (the image the video opens on, required for a build that ships), `endcard <image>` or `endcard none` (the image a landscape video ends on), `music <file> [from] [fade-in] [fade-out] [volume] [variant <name>]`, `duck <dB>`, `master <n> LUFS` (the mix's loudness), `fade-in`, `cuts keep time`, `vertical` (a short at 1080x1920), `band "<text>" [over]`, `watermark [<image>] ["<words>"] [corner] [from <shot>] [to <shot>]`, and the score's `score`, `track`, `drums`, `code`.
+A file is the header, then its shots in order; a `section` line, and the `play`, `mark`, `defaults` and `stop` lines under it, may stand between them. A word in quotes holds spaces.
 
-**A shot.** `shot <name> <length>`, then one `film` line and any of:
+### The header
 
-- `title "<text>" [at] [for] [style] [place top|middle|bottom] [in] [out]`; `*word*` is drawn in the accent, `\n` breaks a line. Styles: `logo`, `big`, `caption` (the default), `corner`, `line`, `short`, and any style your brand names.
-- `sfx <file|"prompt"> [at] [volume]`, `voice file <path>` or `voice "<line>"`, `music <file|none> [from] [fade-in] [fade-out] [volume]`
-- `cut <kind> [<time>]`: `hard`, `fade`, `dip-black`, `dip-white`, and more
-- `starts on <section|mark> [+|-<time>]`, `from <time>`, `push <zoom>`, `frame <factor> [at x,y]`, `lift <gamma>`, `shake`, `flash`, `progress "<a>|<b>" every <time>`
+| line | what it does | example |
+|---|---|---|
+| `trailer <name>` | the cut's name: its outputs are named after it | `trailer launch` |
+| `size <W>x<H>` | the frame in pixels, even, 160x90 to 3840x3840 (default 1920x1080) | `size 1280x720` |
+| `fps <n>` | frames a second, a whole number up to 60 (default 30) | `fps 30` |
+| `thumbnail <image>` | the start image the video opens on, its first 3 frames, copied beside the mp4; a build that ships needs it: an image you supply: any frame works, and `rvlib-montage shot <name>` writes nine frames of a shot to pick from | `thumbnail launch-thumbnail.jpg` |
+| `endcard <image> \| endcard none` | the end image a landscape cut ends on, its last 3 frames (the picture a YouTube end screen sits on); `none` for a film never made public; an image you supply: any frame works, and `rvlib-montage shot <name>` writes nine frames of a shot to pick from | `endcard launch-endcard.png` |
+| `music <file\|id\|"prompt"\|run "<cmd>"> [<words>]` | the song the cut opens on; its words are the shot line `music`'s | `music assets/theme.mp3 from 2s fade-out 1s` |
+| `duck <dB> [sfx <dB>]` | how far the music drops under a voice, -40 to 0 dB (default -10), and under each sfx | `duck -12dB sfx -4dB` |
+| `master <n> LUFS` | the mix's loudness, -30 to -8 LUFS, under a -1 dBTP limiter | `master -14 LUFS` |
+| `fade-in <time>` | the picture fades in from black at the start | `fade-in 0.5s` |
+| `cuts keep time` | each shot's cut out is added to its written length, so every shot starts where the written lengths put it | `cuts keep time` |
+| `vertical [mark left\|right] [outro card\|none\|<video>]` | an upright short (1080x1920 unless `size` says): a lockup over every frame, a watermark in a bottom corner, then an outro and an end card, drawn from the look's `vertical`<br>`mark` the bottom corner the watermark sits in; `outro` what follows the short: the end card (default), nothing, or a video then the end card | `vertical mark left outro none` |
+| `band "<text>" [over]` | a thin band of words across the top of every frame, the picture scaled under it; `over` lays it over the picture instead | `band "WIP: alpha version"` |
+| `watermark [<image>] ["<words>"] [<corner>] [from <shot>] [to <shot>]` | a small mark in a corner of a landscape cut (default the brand's logo, top-right, the whole cut); corners `top-left`, `top-right`, `bottom-left`, `bottom-right` | `watermark assets/logo.png "v1.2" bottom-right from demo` |
+| `preset <name> <words>` | words named once and used as `+<name>` on a film or title line; a later word of the line wins | `preset hero style big in pop out fade` |
+| `base <id>` | the global process a page film reaches (the dev server it films), as the host resolves it | `base web` |
+| `score tempo <bpm> [<words>]` | opens the music written in the file: its tracks and sections follow (The score)<br>`tempo` beats a minute, 20 to 400; `meter` beats a bar (default 4); `grid` rows a beat (default 4); `reverb` `<seconds> <mix>`: the room, 0.1 to 10 s, mixed 0 to 1; `fade-in` the score fades in over this time; `volume` the score's volume, 0 to 4 | `score tempo 110 reverb 2 0.25` |
+| `track <name> <instrument> [volume <v>]` | a voice of the score and the instrument it plays (Instruments, or `gm:<program>`); 16 at most<br>`volume` the track's volume, 0 to 4 | `track lead pluck volume 0.6` |
+| `drums <letter>=<instrument> …` | the letters a pattern plays as drums, over the default kit (k s h o c x); under a section, for that section | `drums k=kick s=clap` |
+| `code` | a block of TypeScript under it, indented: constants and helpers every `play` reads, and `export const instruments` for your own | `code ⏎   const CH = 'Am \| F \| C \| G'` |
 
-**Film lines.**
+### Sections
 
-| line | what films |
-|---|---|
-| `clip <video>` | the file itself |
-| `image <picture>` | the picture, held for the shot |
-| `card` | the brand's ground, for a title or an end card |
-| `run "<command>" [still] [reads <file>,…]` | any command that writes `{out}`; marks `{seconds}`, `{w}`, `{h}`, `{fps}`; a take, filmed once |
-| `grid <a>,<b>,… [pop <time>]` | up to nine takes in one frame |
-| `split <a>,<b>[,<c>] [angle <deg>] [slide <time>]` | two or three takes cut by slanted seams |
-| `url <route>`, `page <route>` | a page of an app, when the host films pages |
-| `<words>` | a film row of the project's own CLI: `<cli> <words> --out <file> --seconds <n>` |
+| line | what it does | example |
+|---|---|---|
+| `section <name> <length> [tempo <bpm>] [meter <n>] [grid <n>]` | a part of the timeline: the shot under it lands on its start; under a score it is also what each track plays<br>`tempo` its own tempo, 20 to 400; `meter` its beats a bar, 1 to 16; `grid` its rows a beat, 1 to 32 | `section drop 8bars tempo 128` |
+| `play <track\|*> <expression>` | what a track plays over its section, TypeScript over the helpers; `*` a record of tracks; a quoted string is a melody | `play lead mel('A4/2 C5/2 E5/4')` |
+| `mark <name> at <time>` | a named moment of the section, from its start: a title, an sfx or a cut lands on it (`at <name>+0.5s`) | `mark hit at 2beats` |
+| `defaults <words>` | film words every declared film row of the section starts from; its own words win | `defaults speed 2` |
+| `stop at <time>` | the score and its room cut dead there, from the section's start | `stop at 1bar` |
 
-A `footage <name> <length>` block is filmed like a shot and never cut in: a grid or a split reads it.
+### A shot
 
-**Times.** `1.5s`, `400ms`, `0:04`, and under a tempo `2bars`, `1beat`, `1bar+2beats`.
+Every line under a `shot` line belongs to it, up to the next `shot`, `footage` or `section`.
 
-**The score.** Music composed in the file, beside the shots it scores. `section <name> <length> [tempo]` holds `play <track> <expression>` lines, TypeScript over the `code` block's helpers (`bass`, `voice`, `mel`, `rep`, `chords`, `gm`); a shot that starts a section lands on it, and `mark <name> at <time>` names a moment a title, an sfx or a cut lands on. The synth renders it offline, and `rvlib-montage score` lets you hear and see it alone.
+| line | what it does | example |
+|---|---|---|
+| `shot <name> <length>` | a shot of the cut, in the order written | `shot rally 3s` |
+| `footage <name> <length>` | a take filmed like a shot and never cut in: a grid or a split reads it; it takes `film`, `from` and `frame` only | `footage rings 4s` |
+| `film <kind> …` | what the shot shows, one line a shot (Film lines); option lines indented under it read as its words | `film card` |
+| `title "<text>" [<words>]` | words over the shot; `*word*` in the accent, `\n` breaks a line (Titles) | `title "Two paddles, one *ball*" style line in rise` |
+| `progress "<a>\|<b>\|…" every <time> [at <time>] [place top\|bottom]` | a row of steps, each named in turn, one notch filled each `every`<br>`at` when the first step shows; `every` how long each step stands; `place` top (default) or bottom | `progress "draw\|cut\|ship" every 1s` |
+| `sfx <file\|id\|"prompt"\|run "<cmd>"> [<words>]` | a sound effect at a moment of the shot; a quoted prompt is made by [comfy-ts](https://www.npmjs.com/package/comfy-ts) on a GPU box, from the module folder `montage.config.ts` names (`comfy`); with no folder the build fails on it while `check` passes it. A file, or a `run` command, needs neither<br>`at` its moment in the shot: a time, or a section or mark and a time from it; `volume` 0 to 4 (default 1); `for` a made sound's length (default 2 s); `seed` another seed is another take of a made sound; `hit` a made sound keeps its first hit alone | `sfx assets/hit.wav at 1.2s volume 0.8` |
+| `voice "<line>" [by <voice>] \| voice file <path> [clean [from <t>] [to <t>]] \| voice run "<cmd>"` | a spoken line, read by the voice `montage.config.ts` names (`voice`, `voices`): an ElevenLabs voice needs its key, a designed or cloned one comfy-ts and its folder; with none, the house narrator, which comfy-ts designs; or a recorded file, levelled<br>`at` its moment in the shot; `volume` 0 to 4 (default 1); `by` another voice of `voices`, by its name; `seed` another seed is another read; `clean` a recorded file made clean before it plays (noise, silence, level); `from` with clean: the part kept starts here, in the file's own time; `to` with clean: the part kept ends here | `voice file assets/intro.wav at 0.5s clean` |
+| `music <file\|id\|none\|"prompt"\|run "<cmd>"> [<words>]` | the music changes as the shot starts, a crossfade over its fade-in; `none` for silence; a `.mid` file plays through FluidSynth; a quoted prompt is made by [comfy-ts](https://www.npmjs.com/package/comfy-ts) on a GPU box, from the module folder `montage.config.ts` names (`comfy`); with no folder the build fails on it while `check` passes it. A file, or a `run` command, needs neither<br>`from` where in the song it starts; `fade-in` its fade in, and the crossfade from the music before; `fade-out` its fade out at the end of the cut; `volume` 0 to 4 (default 1); `by` the engine a prompt is made by: `stable-audio` or `ace-step`; `for` a made song's length; `seed` another seed is another take; `take` which take of a song id the project's sound resolver keeps; `variant` it plays only in this music variant (`--variant <name>`); the first named is the default | `music assets/drop.mp3 fade-in 0.5s volume 0.8` |
+| `cut <kind> [<time>]` | how the shot leaves for the next one (Cuts); default 0.5 s, a drawn cut its own; the last shot ends on `fade`, `dip-black` or `dip-white` | `cut fade 0.4s` |
+| `starts on <section\|mark> [+\|-<time>]` | the shot lands on that moment: the shot before it is fitted to end there | `starts on drop -1beat` |
+| `from <time>` | skip this much of the take at its start | `from 1.5s` |
+| `push <zoom>` | a slow push in to this zoom over the shot, 1 to 3 | `push 1.15` |
+| `frame <factor> [at <x>,<y>]` | crop the take by this factor, 1 to 3, about its middle or a point (0 to 1 across and down) | `frame 1.4 at 0.3,0.6` |
+| `lift <gamma>` | lift the dark tones of the take, 1 to 2 | `lift 1.3` |
+| `shake [at <time>] [for <time>] [strength <n>]` | the picture shakes (default 0.4 s, strength 1, 0.2 to 3)<br>`at` when it starts; `for` how long it shakes; `strength` how hard, 0.2 to 3 | `shake at 1s strength 2` |
+| `flash [at <time>] [for <time>]` | a white flash (default 0.25 s)<br>`at` when it flashes; `for` how long | `flash at 1s` |
+| `layer <thing> [<words>]` | a thing a `film stage` draws over its ground, in the order written (The stage) | `layer stamp "DONE" pos 1000,400 rot -10 in slam 0.14s` |
+
+### Film lines
+
+| line | what it does | example |
+|---|---|---|
+| `clip <video>` | the file itself (.mp4, .webm, .mov, .mkv) | `clip assets/rally.mp4` |
+| `recording <name>` | a take of the host's screen recorder, found by its name; the bare command has no recorder | `recording demo` |
+| `image <picture>` | the picture held for the shot (.png, .jpg, .webp) | `image assets/poster.png` |
+| `card` | the brand's ground, for a title or an end card (the house colours with no brand) | `card` |
+| `run "<command>" [still] [reads <file>,…]` | any command that writes the take at `{out}`; marks `{seconds}`, `{w}`, `{h}`, `{fps}`; filmed once, then kept<br>`still` the command writes an image, held for the shot; `reads` the files it reads: their content is part of the take's key | `run "ffmpeg -f lavfi -i testsrc2=s={w}x{h}:r={fps}:d={seconds} {out}"` |
+| `url <route> [viewport <W>x<H>] [wait <time>] [still]` | a page of the dev url (a route) or any http url; only under a host that films pages (`setHost({ filmUrl })`): the bare command has none, so `check` passes the line and the build fails on it<br>`viewport` the page's css size; `wait` how long it waits before it films; `still` a png of the page, else a clip of its largest canvas | `url /pricing viewport 1280x800 wait 1s` |
+| `page <route> [viewport <W>x<H>] [wait <time>] [step <hook>] [still] <words>` | a page filmed frame by frame: before each frame it calls `window[step](t)` (default `__trailerStep`), then waits for its `shot-ready` mark; its other words are the url's query; only under a host that films pages (`setHost({ filmUrl })`): the bare command has none, so `check` passes the line and the build fails on it | `page /look theme dark` |
+| `grid <a>,<b>,… [pop <time>] [grow <s>,<s>]` | up to nine takes of other shots or footage in one frame, each playing<br>`pop` cell i pops in at i times this; `grow` nine cells grow out of the first, settled on 2 by 2 then on all nine at these seconds | `grid a,b,c,d pop 0.2s` |
+| `split <a>,<b>[,<c>] [angle <deg>] [slide <time>]` | two or three takes cut by slanted seams, each pane sliding in<br>`angle` the seams lean this far from upright, 0 to 70; `slide` how long each pane slides in (default 0.3 s) | `split a,b angle 40` |
+| `stage [<picture> \| paper <#colour> \| card] [rate <n>]` | a picture the engine draws itself: a ground (the card by default), then the shot's `layer` lines over it (The stage)<br>`rate` drawings a second, 1 to 120 (default every frame); 12 gives the cut out look | `stage paper #fad28c rate 12` |
+| `<words>` | a film kind of `montage.config.ts`, or a film row of the project's own CLI: the engine runs `<cli> <words> --out <file> [--seconds <n>]` (A project's own film rows) | `scene intro speed 2` |
 
 **A take films once.** A take is keyed on its film line, its recipe files and the git tree it shows. It films again on `--refilm`, never in silence; a take of an older tree stays, and the timeline says what moved.
+
+### Cuts
+
+`cut <kind> [<time>]`, the frames from the shot before to the next:
+
+| cut | what it does | frames |
+|---|---|---|
+| `hard` | no transition: the next shot starts on the next frame | <img src="docs/words/cut-hard.png" alt="hard" height="40"> |
+| `fade` | a crossfade | <img src="docs/words/cut-fade.png" alt="fade" height="40"> |
+| `fade-fast` | a crossfade on a fast curve | <img src="docs/words/cut-fade-fast.png" alt="fade-fast" height="40"> |
+| `fade-slow` | a crossfade on a slow curve | <img src="docs/words/cut-fade-slow.png" alt="fade-slow" height="40"> |
+| `dissolve` | a grain dissolve: the pixels change at random | <img src="docs/words/cut-dissolve.png" alt="dissolve" height="40"> |
+| `grays` | through gray tones into the next | <img src="docs/words/cut-grays.png" alt="grays" height="40"> |
+| `blur` | a horizontal blur from one to the next | <img src="docs/words/cut-blur.png" alt="blur" height="40"> |
+| `dip-black` | fades to black, then up on the next | <img src="docs/words/cut-dip-black.png" alt="dip-black" height="40"> |
+| `dip-white` | fades to white, then down on the next | <img src="docs/words/cut-dip-white.png" alt="dip-white" height="40"> |
+| `slide-left` | both slide left, the next pushing the first out | <img src="docs/words/cut-slide-left.png" alt="slide-left" height="40"> |
+| `slide-right` | both slide right, the next pushing the first out | <img src="docs/words/cut-slide-right.png" alt="slide-right" height="40"> |
+| `slide-up` | both slide up, the next pushing the first out | <img src="docs/words/cut-slide-up.png" alt="slide-up" height="40"> |
+| `slide-down` | both slide down, the next pushing the first out | <img src="docs/words/cut-slide-down.png" alt="slide-down" height="40"> |
+| `cover-left` | the next slides in leftward over the first | <img src="docs/words/cut-cover-left.png" alt="cover-left" height="40"> |
+| `cover-right` | the next slides in rightward over the first | <img src="docs/words/cut-cover-right.png" alt="cover-right" height="40"> |
+| `cover-up` | the next slides in upward over the first | <img src="docs/words/cut-cover-up.png" alt="cover-up" height="40"> |
+| `cover-down` | the next slides in downward over the first | <img src="docs/words/cut-cover-down.png" alt="cover-down" height="40"> |
+| `reveal-left` | the first slides out left, uncovering the next | <img src="docs/words/cut-reveal-left.png" alt="reveal-left" height="40"> |
+| `reveal-right` | the first slides out right, uncovering the next | <img src="docs/words/cut-reveal-right.png" alt="reveal-right" height="40"> |
+| `reveal-up` | the first slides out up, uncovering the next | <img src="docs/words/cut-reveal-up.png" alt="reveal-up" height="40"> |
+| `reveal-down` | the first slides out down, uncovering the next | <img src="docs/words/cut-reveal-down.png" alt="reveal-down" height="40"> |
+| `wipe-left` | a hard edge sweeps left | <img src="docs/words/cut-wipe-left.png" alt="wipe-left" height="40"> |
+| `wipe-right` | a hard edge sweeps right | <img src="docs/words/cut-wipe-right.png" alt="wipe-right" height="40"> |
+| `wipe-up` | a hard edge sweeps up | <img src="docs/words/cut-wipe-up.png" alt="wipe-up" height="40"> |
+| `wipe-down` | a hard edge sweeps down | <img src="docs/words/cut-wipe-down.png" alt="wipe-down" height="40"> |
+| `smooth-left` | a soft edge sweeps left | <img src="docs/words/cut-smooth-left.png" alt="smooth-left" height="40"> |
+| `smooth-right` | a soft edge sweeps right | <img src="docs/words/cut-smooth-right.png" alt="smooth-right" height="40"> |
+| `smooth-up` | a soft edge sweeps up | <img src="docs/words/cut-smooth-up.png" alt="smooth-up" height="40"> |
+| `smooth-down` | a soft edge sweeps down | <img src="docs/words/cut-smooth-down.png" alt="smooth-down" height="40"> |
+| `slice-left` | the next comes in as slices, leftward | <img src="docs/words/cut-slice-left.png" alt="slice-left" height="40"> |
+| `slice-right` | the next comes in as slices, rightward | <img src="docs/words/cut-slice-right.png" alt="slice-right" height="40"> |
+| `slice-up` | the next comes in as slices, upward | <img src="docs/words/cut-slice-up.png" alt="slice-up" height="40"> |
+| `slice-down` | the next comes in as slices, downward | <img src="docs/words/cut-slice-down.png" alt="slice-down" height="40"> |
+| `wind-left` | ragged streaks blow the first away to the left | <img src="docs/words/cut-wind-left.png" alt="wind-left" height="40"> |
+| `wind-right` | ragged streaks blow the first away to the right | <img src="docs/words/cut-wind-right.png" alt="wind-right" height="40"> |
+| `wind-up` | ragged streaks blow the first away upward | <img src="docs/words/cut-wind-up.png" alt="wind-up" height="40"> |
+| `wind-down` | ragged streaks blow the first away downward | <img src="docs/words/cut-wind-down.png" alt="wind-down" height="40"> |
+| `whip-left` | a whip pan: both fly past left, blurred (drawn, 0.35 s) | <img src="docs/words/cut-whip-left.png" alt="whip-left" height="40"> |
+| `whip-right` | a whip pan: both fly past right, blurred (drawn, 0.35 s) | <img src="docs/words/cut-whip-right.png" alt="whip-right" height="40"> |
+| `whip-up` | a whip pan: both fly past up, blurred (drawn, 0.35 s) | <img src="docs/words/cut-whip-up.png" alt="whip-up" height="40"> |
+| `whip-down` | a whip pan: both fly past down, blurred (drawn, 0.35 s) | <img src="docs/words/cut-whip-down.png" alt="whip-down" height="40"> |
+| `squeeze-h` | the first squeezes to a vertical line, the next opens out | <img src="docs/words/cut-squeeze-h.png" alt="squeeze-h" height="40"> |
+| `squeeze-v` | the first squeezes to a horizontal line, the next opens out | <img src="docs/words/cut-squeeze-v.png" alt="squeeze-v" height="40"> |
+| `zoom` | zooms into the first, onto the next | <img src="docs/words/cut-zoom.png" alt="zoom" height="40"> |
+| `wipe-tl` | a wipe from the top left corner | <img src="docs/words/cut-wipe-tl.png" alt="wipe-tl" height="40"> |
+| `wipe-tr` | a wipe from the top right corner | <img src="docs/words/cut-wipe-tr.png" alt="wipe-tr" height="40"> |
+| `wipe-bl` | a wipe from the bottom left corner | <img src="docs/words/cut-wipe-bl.png" alt="wipe-bl" height="40"> |
+| `wipe-br` | a wipe from the bottom right corner | <img src="docs/words/cut-wipe-br.png" alt="wipe-br" height="40"> |
+| `diag-tl` | a diagonal edge from the top left | <img src="docs/words/cut-diag-tl.png" alt="diag-tl" height="40"> |
+| `diag-tr` | a diagonal edge from the top right | <img src="docs/words/cut-diag-tr.png" alt="diag-tr" height="40"> |
+| `diag-bl` | a diagonal edge from the bottom left | <img src="docs/words/cut-diag-bl.png" alt="diag-bl" height="40"> |
+| `diag-br` | a diagonal edge from the bottom right | <img src="docs/words/cut-diag-br.png" alt="diag-br" height="40"> |
+| `radial` | a clock hand sweeps round | <img src="docs/words/cut-radial.png" alt="radial" height="40"> |
+| `open-h` | doors open from the middle, left and right | <img src="docs/words/cut-open-h.png" alt="open-h" height="40"> |
+| `close-h` | doors close to the middle, from left and right | <img src="docs/words/cut-close-h.png" alt="close-h" height="40"> |
+| `open-v` | doors open from the middle, up and down | <img src="docs/words/cut-open-v.png" alt="open-v" height="40"> |
+| `close-v` | doors close to the middle, from top and bottom | <img src="docs/words/cut-close-v.png" alt="close-v" height="40"> |
+| `circle` | a circle opens from the middle | <img src="docs/words/cut-circle.png" alt="circle" height="40"> |
+| `circle-close` | a circle closes to the middle | <img src="docs/words/cut-circle-close.png" alt="circle-close" height="40"> |
+| `circle-crop` | a circle closes to black, then opens on the next | <img src="docs/words/cut-circle-crop.png" alt="circle-crop" height="40"> |
+| `rect-crop` | a rectangle closes to black, then opens on the next | <img src="docs/words/cut-rect-crop.png" alt="rect-crop" height="40"> |
+| `pixel` | pixelates, then resolves on the next | <img src="docs/words/cut-pixel.png" alt="pixel" height="40"> |
+| `glitch` | the picture tears (colours split, bands torn sideways, grain) round a flicker to the next (drawn, 0.3 s) | <img src="docs/words/cut-glitch.png" alt="glitch" height="40"> |
+| `leak` | two soft lights of the look burn across a dissolve (drawn, 0.8 s) | <img src="docs/words/cut-leak.png" alt="leak" height="40"> |
+
+### Titles
+
+**Styles.**
+
+| style | what it is | example | frame |
+|---|---|---|---|
+| `logo` | the logo over a large word, a subtitle on the next line, a soft shade round them; the logo is the brand's | `title "Pong\nfree in your browser" style logo` | <img src="docs/words/style-logo.png" alt="logo" height="40"> |
+| `big` | a strong display line in the upper third, thick edge, accent stroke inside | `title "LEVEL UP" style big` | <img src="docs/words/style-big.png" alt="big" height="40"> |
+| `caption` | words on a plate led by an accent dot, at the bottom (the default style) | `title "Two paddles, one *ball*"` | <img src="docs/words/style-caption.png" alt="caption" height="40"> |
+| `corner` | a word chip in the bottom left corner (top left at `place top`) | `title "new" style corner` | <img src="docs/words/style-corner.png" alt="corner" height="40"> |
+| `line` | a tagline: light words centred low on a soft dark band | `title "Made for small screens" style line` | <img src="docs/words/style-line.png" alt="line" height="40"> |
+| `short` | a short's caption: large words in the middle of an upright frame | `title "We gave the fans their own *tees*" style short` | <img src="docs/words/style-short.png" alt="short" height="40"> |
+
+**Words.** After the text, in any order:
+
+| word | what it does | example |
+|---|---|---|
+| `style` | a built in style, or a style the brand names (`trailer.styles`): the `styles` of `montage.config.ts` (Project config), or of the brand a host loads | `style big` |
+| `at` | when it shows in the shot: a time, or a section or mark and a time from it | `at 0.5s` |
+| `for` | how long it stands (default to the shot's end) | `for 2s` |
+| `place` | `top`, `middle` or `bottom` | `place top` |
+| `knock` | at this time it tips and flies out (its exit, in place of `out`) | `knock 1.5s` |
+| `in` | how it comes in: a move and its time (Moves) | `in pop 0.4s` |
+| `out` | how it goes out: a move played backwards | `out fade` |
+| `+<preset>` | the words of a header preset, in place | `+hero` |
+| `font` | a font file, or a Google Fonts family fetched and kept | `font "Bebas Neue"` |
+| `weight` | the font weight, 100 to 1000 | `weight 700` |
+| `size` | the size in pixels of a frame 1080 tall, 6 to 600 | `size 140` |
+| `color` | the fill (Colours) | `color #ffb547` |
+| `gradient` | two to four colours top to bottom, each `<colour>[@<share>]` | `gradient light,accent@0.7` |
+| `outline` | `<px>[,<colour>]`: a stroke outside the letters | `outline 10,#2a1020` |
+| `inner` | `<px>[,<colour>]`: a stroke inside the outline | `inner 4,accent` |
+| `drop` | `<px>[,<colour>]`: a hard drop under the letters | `drop 8,edge` |
+| `shadow` | `<px>[,<colour>[,<fall>]]`: a soft shadow, its blur and how far it falls | `shadow 24,#000000aa,10` |
+| `glow` | `<px>[,<colour>]`: a soft glow round the letters | `glow 30,accent` |
+| `fit` | logo: the widest share of the frame the word takes, 0.1 to 1 | `fit 0.6` |
+| `sub` | logo and big: the subtitle's height to the word's, 0.05 to 1 | `sub 0.4` |
+| `gap` | logo: the space between the word and its subtitle, a share of the word | `gap 0.2` |
+| `middle` | logo: the word's middle at this share of the frame's height | `middle 0.45` |
+| `shade` | logo and big: the soft shade round the words, 0 for none, up to 2 | `shade 0` |
+
+**Moves**, for `in` and `out` (an exit plays its move backwards), each with its own time unless a time follows it:
+
+| move | what it does | frames |
+|---|---|---|
+| `none` | no move: it is there, then gone | <img src="docs/words/move-none.png" alt="none" height="40"> |
+| `fade` | fades | <img src="docs/words/move-fade.png" alt="fade" height="40"> |
+| `rise` | fades in rising a little | <img src="docs/words/move-rise.png" alt="rise" height="40"> |
+| `drop` | fades in dropping a little | <img src="docs/words/move-drop.png" alt="drop" height="40"> |
+| `slide` | fades in sliding from the left | <img src="docs/words/move-slide.png" alt="slide" height="40"> |
+| `pop` | pops up from small, a little past its size | <img src="docs/words/move-pop.png" alt="pop" height="40"> |
+| `shake` | shakes into place | <img src="docs/words/move-shake.png" alt="shake" height="40"> |
+| `blur` | comes into focus | <img src="docs/words/move-blur.png" alt="blur" height="40"> |
+| `wipe` | wipes on from the left | <img src="docs/words/move-wipe.png" alt="wipe" height="40"> |
+| `typewriter` | letter by letter, as typed | <img src="docs/words/move-typewriter.png" alt="typewriter" height="40"> |
+| `letters` | letter by letter, each rising in turn | <img src="docs/words/move-letters.png" alt="letters" height="40"> |
+| `wave` | letter by letter, each bouncing up in a wave | <img src="docs/words/move-wave.png" alt="wave" height="40"> |
+
+**Colours.** `#rgb`, `#rrggbb`, `#rrggbbaa` (its last two digits the alpha), or a colour of the look:
+
+| colour | what it is |
+|---|---|
+| `light` | the look's light: words over footage |
+| `edge` | the look's dark edge under words |
+| `accent` | the look's key colour: `*word*`, the caption's dot, the chip |
+
+### The stage
+
+`film stage` draws the shot itself: a ground, then its `layer` lines over it in the order written, each a thing with its place and its motion. A value is a number or a `{TypeScript}` expression over `t` (seconds into the shot), `d` (its length) and `i` (the copy of `each`), with the names of the `code` block.
+
+```
+shot hello 6s
+  film stage paper #fad28c rate 12
+  layer rays color #ffe6b4
+  layer cutout figure.svg bust name hero pos 640,720 anchor 0.5,1 in rise 0.4s
+  layer badge "Ada" on hero pos -40,-110 in pop 0.3s at 0.6s
+  layer stamp "DONE" pos 1000,400 rot -10 in slam 0.14s at 3.2s
+  layer confetti fall 300 count 90 at 3.2s
+```
+
+**Things**, the first word of a layer:
+
+| line | what it does | example |
+|---|---|---|
+| `image <picture\|svg>` | a picture or an svg file | `image heart.svg` |
+| `cutout <picture\|svg> [bust] [edge <px>] [height <px>] [nudge <dx>,<dy>] [head <n>]` | a picture with an alpha drawn as a paper cut out: a white edge, its colour lifted<br>`bust` crop head and shoulders from the alpha; `edge` the white edge, 0 to 60 px (default 6); `height` its height in pixels (default 520); `nudge` with bust: move the crop, in head widths, -3 to 3; `head` with bust: the head's share, 0.2 to 5 | `cutout figure.svg bust edge 8` |
+| `label "<text>" [<paper words>]` | words on a torn paper label | `label "A shot the engine draws"` |
+| `stamp "<text>" [<paper words>]` | words as an ink stamp | `stamp "DONE" ink #288c46` |
+| `bubble "<text>" [tail left\|right] [<paper words>]` | a speech bubble<br>`tail` the side its tail points from: left (default) or right | `bubble "Hello!" tail right` |
+| `badge "<text>" [head "<word>"] [<paper words>]` | a name badge<br>`head` the word over the name | `badge "Ada" head "HELLO"` |
+| `note "<text>" [<paper words>]` | a post-it note | `note "call back"` |
+| `rays [color <#c>] [spin <n>] [count <n>]` | light rays turning about the layer's place<br>`color` their colour; `spin` turns a second, -20 to 20; `count` how many, 2 to 64 | `rays color #ffe6b4 count 12` |
+| `confetti [count <n>] [fall <px>] [size <min>,<max>] [colors <#c>,…] [seed <word>]` | paper confetti: still, or falling from the layer's `at`<br>`count` how many, 1 to 2000; `fall` pixels a second they fall (0: still); `size` their size in pixels; `colors` their colours; `seed` another seed, another scatter | `confetti fall 300 count 90` |
+| `fill <#colour>` | the whole frame in one colour, under the layer's alpha | `fill #000000 alpha 0.5` |
+
+**Paper words**, on a label, a stamp, a bubble, a badge or a note: `size` the size of its words, 6 to 600 px; `font` a font family; `weight` 100 to 900; `ink` the colour of its words; `paper` the colour of its paper.
+
+**Words** every layer takes:
+
+| word | what it does | example |
+|---|---|---|
+| `pos` | where it stands, in pixels of the frame | `pos 640,360` |
+| `anchor` | the point of the thing at `pos`, 0 to 1 across and down (default the middle) | `anchor 0.5,1` |
+| `scale` | its scale, one value or across,down | `scale 1.4` |
+| `rot` | its turn in degrees | `rot -6` |
+| `alpha` | its opacity, 0 to 1 | `alpha {t / d}` |
+| `flip` | mirrored | `flip` |
+| `at` | when it appears, from the shot's start | `at 0.6s` |
+| `until` | when it goes | `until 4s` |
+| `in` | how it comes in: an entrance and its time | `in pop 0.3s` |
+| `out` | how it goes out at `until`: an exit and its time | `out fade 0.3s` |
+| `boil` | degrees of jitter, a new angle 12 times a second: the cut out look | `boil 2` |
+| `hop` | a hop: its period in seconds and its height in pixels | `hop 0.42,16` |
+| `reveal` | how much of it shows from its left edge, 0 to 1 | `reveal {t / 2}` |
+| `shadow` | a soft shadow: `<dx>,<dy>,<blur>,<opacity>`, or alone for the paper look's | `shadow` |
+| `each` | copies, each with its own `i` from 0 | `each 6` |
+| `name` | a name another layer rides with `on` | `name hero` |
+| `on` | the layer it rides: its place, turn and scale are the parent's, then its own | `on hero` |
+| `seed` | the seed of its jitter and confetti (default its line) | `seed 3` |
+
+**Entrances**, for `in`: `pop` pops up from small, a little past its size; `rise` rises into place; `drop` drops into place; `fade` fades in; `slam` slams down from large, as a stamp; `grow` grows from nothing. **Exits**, for `out`: `fade` fades out; `shrink` shrinks to nothing; `sink` sinks away; `fly` flies off.
+
+### Times
+
+| form | what it is |
+|---|---|
+| `1.5s, 400ms, 0:04` | seconds, milliseconds, minutes and seconds |
+| `2bars, 1beat, 1bar+2beats` | under a tempo (a score, or a section with `tempo`) |
+| `drop, drop+0.5s, hit-1beat` | an `at`: a section or a mark, and a time from it |
+
+### The score
+
+Music composed in the file, beside the shots it scores: `score` and its `track`, `drums` and `code` lines in the header, then under each `section` a `play` line a track. The synth renders it offline with no dependency; `rvlib-montage score` plays and draws it alone.
+
+```
+score tempo 110 reverb 2 0.25
+track lead pluck volume 0.6
+track kick kick
+code
+  const CH = 'Am7 | Fmaj7 | C | G'
+
+section open 4bars
+  play lead voice(CH, 1, 64)
+  play kick rep('k - h - ', 8)
+```
+
+**Notes**, one token a grid row, spaces between:
+
+| token | what it is |
+|---|---|
+| `C4 C#4 Db4` | a note, octave 0 to 8 |
+| `D4+F4+A4` | a chord: its notes start and hold together |
+| `.` | hold the note before |
+| `-` | silence |
+| `k` | a drum letter |
+| `\|` | nothing: a bar line for the eye |
+| `v8:C4` | from this note on, the volume 0 to 15 (15 the instrument's own) |
+| `@bell:C6` | from this note on, another instrument |
+
+**Helpers**, read with no import:
+
+| helper | what it does | example |
+|---|---|---|
+| `mel(text, unit = 1)` | a melody in shorthand: `E5/4` holds four rows, `-/2` two rows of silence | `mel('A4/2 C5/2 E5/4 -/2')` |
+| `rep(part, n)` | a part n times | `rep('k - h - ', 8)` |
+| `seq(...parts)` | parts one after the other | `seq(rep('k - ', 4), 's s s s')` |
+| `transpose(text, semis)` | every note moved by semitones; drums, holds and rests kept | `transpose(LEAD, 12)` |
+| `chart(text, bar = 16)` | a chord chart (`'Am7 \| F \| C \| G'`) as segments of rows | `chart('Am \| F')` |
+| `parseChord(sym)` | a chord symbol (`'F#m7'`, `'G/B'`) as its root and tones | `parseChord('Bbmaj7')` |
+| `bass(chart, style, oct = 2, bar = 16, beat = 4)` | a bass line over a chart, in a style (Bass styles) | `bass('Am \| F', 'octave')` |
+| `arp(chart, shape, oct = 4, step = 2, bar = 16)` | an arpeggio: shape indexes the chord tones upward, one a step | `arp('Am \| F', [0, 1, 2, 1])` |
+| `voice(chart, which, floor, bar = 16, restrike = 0)` | one tone of each chord at or above a midi floor; stack two or three for a pad | `voice('Am \| F', 1, 64)` |
+| `chords(chart, floor, bar = 16, restrike = 0)` | each chord whole as one chord token, for strings, brass or a stab | `chords('Am \| F', 57)` |
+| `midiToNote(midi)` | a midi number as a note (`60` is `C4`) | `midiToNote(60)` |
+| `rest(n)` | n rows of silence | `rest(16)` |
+| `gm(name \| program, { kit })` | a General MIDI instrument as data, for `export const instruments` | `gm('warm-pad')` |
+| `INST` | the built in instruments as data, to start your own from | `{ ...INST.lead, vol: 0.3 }` |
+| `KIT` | the default drum letters | `KIT.k` |
+| `additive(levels, samples = 64)` | one cycle of a wave from its harmonic levels, for a `wave` instrument | `additive([1, 0.5, 0.25])` |
+
+**Bass styles**, for `bass`:
+
+| style | what it plays |
+|---|---|
+| `hold` | the root held the whole chord |
+| `half` | the root, then the fifth at half |
+| `quarter` | the root on every beat |
+| `octave` | eighths bouncing root and octave |
+| `drive` | straight eighths on the root, an octave jump on the last |
+| `gallop` | an eighth and two sixteenths a beat |
+| `walk` | quarters: root, third, fifth, a step to the next root |
+| `waltz` | the root on the beat, the fifth on beats 2 and 3 |
+| `pulse` | the root on beats 1 and 3, rests between |
+
+**Instruments**, for `track` and `drums`:
+
+| instrument | what it is |
+|---|---|
+| `lead` | a square lead with vibrato |
+| `lead25` | a thinner pulse lead with vibrato |
+| `flute` | a soft triangle flute |
+| `ocarina` | a round triangle ocarina |
+| `reed` | a reedy wave |
+| `keys` | electric keys |
+| `glock` | a glockenspiel |
+| `cello` | a bowed saw cello |
+| `bell` | a sine bell with a long ring |
+| `pluck` | a short thin pluck |
+| `arp` | a short pulse for arpeggios, panned right |
+| `harmony` | a pulse for a second voice |
+| `pad` | a soft filtered saw pad |
+| `strings` | filtered saw strings |
+| `brass` | filtered saw brass |
+| `bass` | a triangle bass |
+| `bassPulse` | a filtered pulse bass |
+| `bassSaw` | a filtered saw bass |
+| `sub` | a sine sub bass |
+| `kick` | a kick drum |
+| `snare` | a noise snare |
+| `clap` | a hand clap |
+| `hat` | a closed hat |
+| `openhat` | an open hat |
+| `crash` | a crash cymbal |
+| `tom` | a tom |
+| `shaker` | a shaker |
+
+**Drum letters**, the default kit: `k` kick, `s` snare, `h` closed hat, `o` open hat, `c` crash, `x` shaker.
+
+**Your own instruments**: `export const instruments = { … }` in the `code` block replaces the built in set (each `{ osc, vol, env, … }`, src/score/pattern.ts). **General MIDI**: `gm:<program>` on a track or a drum letter plays through FluidSynth, `gm:<drum>` a drum key; `rvlib-montage sound gm` lists the 128 programs, the drum keys and the kits.
+
+### A project's own film rows
+
+A film line that is no core kind is a film kind of `montage.config.ts` (`films`, Project config), or a film row of the project's own CLI, in any language:
+
+| what | how |
+|---|---|
+| `"cli"` script of package.json | the command the engine asks `<cli> commands --json`, then runs for each film row |
+| `--out <file>`, `--seconds <n>` | where the row writes its take, and for how long |
+| `SK_TRAILER_SIZE`, `SK_TRAILER_FPS` | the cut's frame (`1280x720`) and frames a second, in its environment |
+| `SK_TRAILER_DRAFT=1` | a draft build (`--draft`, half size) |
+| `states <rle>` on its output | the parts of each frame a cut must not land on (`dialog*12,-*30`) |
+| `@<file>` words | a recipe file: its text is the row's, its content in the take's key |
+
+**A row**, as `commands --json` answers it (an array, or `{ commands: [...] }`):
+
+| field | what it is |
+|---|---|
+| `path` | the words a film line starts with (`["scene"]`, or `"scene intro"`) |
+| `film` | `still`: it writes one image at `--out`; `clip`: a video of `--seconds` |
+| `words` | the words it takes and their types: each checked at its line, its value handed plain |
+| `stamp` | the repo paths its takes film: their content is the take's world, over the unit's `stamp` |
+| `version` | a bump films every take of the row again |
+| `length` | `own`: it films as long as it plays (no `--seconds`) |
+| `description` | one line, for the errors that list the rows |
+| `sources` | the files whose content the answer depends on: the answer is kept and asked again when one changes |
+
+**Word types**, for a row's `words` (each `{ type, arg?, optional?, min?, max?, values?, count?, pattern?, doc? }`):
+
+| type | what it takes |
+|---|---|
+| `number` | a number, between `min` and `max` |
+| `int` | a whole number |
+| `enum` | one of its `values` |
+| `point` | `count` numbers joined by commas (2 by default) |
+| `time` | a time of the language, handed as seconds |
+| `length` | a length of the language, handed as seconds |
+| `cues` | `name@<time>` words, handed as `name@<seconds>` joined by commas |
+| `file` | a file: found beside the .trailer, then in the repo, its content in the take's key |
+| `text` | any text, quoted when it holds a space |
+| `word` | one word, matched by `pattern` when it has one |
+| `flag` | a word alone, no value |
+
+### What a line needs
+
+Every line works with Bun and ffmpeg alone, except:
+
+| line | what it needs |
+|---|---|
+| `film url`, `film page` | only under a host that films pages (`setHost({ filmUrl })`): the bare command has none, so `check` passes the line and the build fails on it |
+| `film recording` | a host's screen recorder (`setHost({ recording })`) |
+| a brand, its styles, a logo, voices | `montage.config.ts` (Project config), or a host |
+| `sfx "<prompt>"`, `music "<prompt>"`, a designed or cloned voice | comfy-ts on the PATH and the module folder `montage.config.ts` names (`comfy`) |
+| a voice by ElevenLabs | `ELEVENLABS_API_KEY`, or the `elevenKey` argv of `montage.config.ts` |
+| a `.mid` file, a `gm:` track | `fluidsynth` and the GeneralUser GS soundfont in `~/.local/share/soundfonts/` (`SK_SOUNDFONT` names another) |
+| `font "<family>"` | the network once: Google Fonts, kept in `~/.cache/rvlib-montage/fonts` (`MONTAGE_FONT_CACHE` names another) |
+<!-- /language -->
 
 ## Embedding it
 
@@ -184,6 +592,52 @@ await build(l, { refilm: null, final: false, say: console.log, cwd: root })
 ```
 
 A repo plugs its own words in with one unit, `trailer({ sound, stamp, check, take, states, page })`, returned by the host's `loadUnit`: sounds resolved by id, the paths a take's world is, content checks, a film line's own take.
+
+<!-- embedding: written by `bun scripts/language.ts` from src/language.ts; edit there, never here -->
+**The unit**, `trailer({ … })`, each field optional:
+
+| field | what it is |
+|---|---|
+| `sound` | sounds by id: `{ sfx, voice, music }`, each a function returning an audio file |
+| `stamp` | the paths a take's world is (`['src', 'public']`); default the whole tree |
+| `ref` | the commit a take's world is read at (`main`): an uncommitted edit moves nothing |
+| `check` | in process, before filming: findings on the content the language cannot know |
+| `take` | one film line's take when its words change what its row says (its version, length, world, recipe) |
+| `states` | the `states` parts a cut may land on (`ignore`) and parts a shot never opens or ends on (`underWay`) |
+| `holes` | a clip take that drops its picture for a few frames is filmed again once, then refused |
+| `page` | the words a `film page` takes (`{ words }`): each checked at its line, made the url's query |
+
+**The brand** a host's `loadBrand` returns: `{ name, tagline?, palette: { bg, accent, ink }, trailer? }`, its `trailer` the look and the voices. The look's fields are those of `brand.look` in `montage.config.ts`, and its sound fields the config's own:
+
+| look | what it is |
+|---|---|
+| `ground` | the card's ground, middle then edge |
+| `light` | words over footage |
+| `edge` | the dark edge under words |
+| `band` | the soft band behind a `line` title |
+| `accent` | the key colour |
+| `plate` | the caption's plate: `{ fill, line, ink, shadow }` |
+| `chip` | the corner chip: `{ fill, ink, line }` |
+| `font` | the face: `{ file \| family, weight }` |
+| `logo` | the image a `logo` title draws, or `false` |
+| `subtitle` | a logo's subtitle: `{ color, glow }` |
+| `short` | the words of a short: `{ font, light, edge, accent, band, lit }` |
+| `vertical` | what a vertical short wears (below) |
+| `styles` | text styles by name, each a title's words (`big font "Bebas Neue" in letters`); one named like a built in style gives it defaults |
+
+| vertical | what it is |
+|---|---|
+| `lockup` | over every frame: `{ image \| name, tag }`, or `false` |
+| `watermark` | a bottom corner: `{ image, text, corner }`, or `false` |
+| `end` | the end card: `{ image, name, lines, seconds }`, or `false` |
+
+| sound | what it is |
+|---|---|
+| `comfy` | the comfy-ts module folder the free generators run (voices, sfx, music) |
+| `elevenKey` | the argv that prints the ElevenLabs key (`ELEVENLABS_API_KEY` wins) |
+| `voice` | the voice every `voice "<line>"` reads: `{ eleven }`, `{ clone }`, `{ design }` or `{ record }` |
+| `voices` | more voices by name, for `voice "<line>" by <name>` |
+<!-- /embedding -->
 
 ## License
 
