@@ -1,0 +1,15 @@
+{
+  "cols": 72,
+  "rows": 14,
+  "cmd": ["bash", "--norc", "--noprofile", "-i"],
+  "env": { "PS1": "\\[\\e[38;5;111m\\]my-project\\[\\e[0m\\] \\$ ", "BASH_SILENCE_DEPRECATION_WARNING": "1" },
+  "kill": true,
+  "drain": 0.4,
+  "steps": [
+    { "wait": "\\$ $", "pause": 0.6, "type": "echo 'a video from a text file'", "cps": 22 },
+    { "pause": 0.3, "type": "\r" },
+    { "wait": "\\$ $", "pause": 0.5, "type": "seq -f 'shot %g filmed' 1 5", "cps": 22 },
+    { "pause": 0.3, "type": "\r" },
+    { "wait": "shot 5 filmed\\r?\\n", "end": 1.2 }
+  ]
+}

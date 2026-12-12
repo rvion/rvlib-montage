@@ -1,0 +1,30 @@
+# envelopes and a terminal: a recorded session in a window, a page in a browser, a phone
+trailer envelopes
+size 1280x720
+fps 30
+thumbnail main-thumbnail.jpg
+endcard none
+
+# demo.cast is demo.json's recording: film cast demo.json records it again each time the take films
+shot terminal 5s
+  film cast demo.cast speed 1.2 idle 0.5s
+  wrap window title "my-project"
+  title "A *terminal*, typed for real" style caption
+  cut fade 0.4s
+
+shot site 3s
+  film stage paper #f6f1e7
+  layer label "Pricing" size 64 pos 640,220
+  layer note "Free for ever" pos 420,430 rot -4 in pop 0.3s at 0.4s
+  layer stamp "SHIPPED" pos 860,440 rot 8 in slam 0.14s at 1.2s
+  wrap browser url "example.com/pricing"
+  title "a page in a *browser*" style caption
+  cut fade 0.4s
+
+shot mobile 3s
+  film stage paper #fad28c
+  layer badge "Ada" pos 640,300 in pop 0.3s
+  layer bubble "Hello!" pos 640,520 in rise 0.4s at 0.6s
+  wrap phone on #23283d
+  title "or a *phone*" style caption
+  cut dip-black 0.4s

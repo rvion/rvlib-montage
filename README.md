@@ -244,6 +244,7 @@ Every line under a `shot` line belongs to it, up to the next `shot`, `footage` o
 | `shake [at <time>] [for <time>] [strength <n>]` | the picture shakes (default 0.4 s, strength 1, 0.2 to 3)<br>`at` when it starts; `for` how long it shakes; `strength` how hard, 0.2 to 3 | `shake at 1s strength 2` |
 | `flash [at <time>] [for <time>]` | a white flash (default 0.25 s)<br>`at` when it flashes; `for` how long | `flash at 1s` |
 | `layer <thing> [<words>]` | a thing a `film stage` draws over its ground, in the order written (The stage) | `layer stamp "DONE" pos 1000,400 rot -10 in slam 0.14s` |
+| `wrap browser\|window\|phone [<words>]` | the shot in an envelope over the brand's ground (Envelopes and terminals): its take fills the envelope's box; a page or a cast wrapped films at the box's shape<br>`url` the browser's address bar (default: a page film's http url); `title` the browser's tab, the window's title bar (default: a cast's file name in a window); `on` what lies under it: a colour or a picture (default: the brand's ground); `scale` its height, a share of the frame's, 0.3 to 1 (browser 0.86, window 0.84, phone 0.9); `shadow` its shadow, 0 to 1 (default 0.5); `light` the light chrome; dark by default | `wrap browser url "example.com/pricing"` |
 
 ### Film lines
 
@@ -254,8 +255,9 @@ Every line under a `shot` line belongs to it, up to the next `shot`, `footage` o
 | `image <picture>` | the picture held for the shot (.png, .jpg, .webp) | `image assets/poster.png` |
 | `card` | the brand's ground, for a title or an end card (the house colours with no brand) | `card` |
 | `run "<command>" [still] [reads <file>,…]` | any command that writes the take at `{out}`; marks `{seconds}`, `{w}`, `{h}`, `{fps}`; filmed once, then kept<br>`still` the command writes an image, held for the shot; `reads` the files it reads: their content is part of the take's key | `run "ffmpeg -f lavfi -i testsrc2=s={w}x{h}:r={fps}:d={seconds} {out}"` |
-| `url <route> [viewport <W>x<H>] [wait <time>] [still]` | a page of the dev url (a route) or any http url; only under a host that films pages (`setHost({ filmUrl })`): the bare command has none, so `check` passes the line and the build fails on it<br>`viewport` the page's css size; `wait` how long it waits before it films; `still` a png of the page, else a clip of its largest canvas | `url /pricing viewport 1280x800 wait 1s` |
-| `page <route> [viewport <W>x<H>] [wait <time>] [step <hook>] [still] <words>` | a page filmed frame by frame: before each frame it calls `window[step](t)` (default `__trailerStep`), then waits for its `shot-ready` mark; its other words are the url's query; only under a host that films pages (`setHost({ filmUrl })`): the bare command has none, so `check` passes the line and the build fails on it | `page /look theme dark` |
+| `url <route> [viewport <W>x<H>] [wait <time>] [still]` | a page of the dev url (a route) or any http url; filmed by the machine's Chrome or Chromium, which montage drives itself (`MONTAGE_CHROME` names another), or by a host's browser (`setHost({ filmUrl })`); the bare command films an http url, a route (`/pricing`) needs a host that serves the repo<br>`viewport` the page's css size; `wait` how long it waits before it films; `still` a png of the page, else a clip of its largest canvas | `url /pricing viewport 1280x800 wait 1s` |
+| `cast <file.cast \| script.json> [from <time>] [speed <k>] [idle <time>] [trickle <n>] [theme dark\|light] [font "<family>"] [viewport <W>x<H>]` | a terminal session drawn by xterm.js: an asciicast replayed, or a script recorded for real in a pty each time the take films, its keys typed with a human rhythm (Envelopes and terminals); the terminal fills the take, its cells as big as they fit<br>`from` the cast time the take starts at; `speed` cast seconds a second of the take, 0.1 to 20; `idle` a pause longer than this is cut to it; `trickle` a burst printed at once spread at this many lines a second; `theme` dark (default) or light; `font` a Google Fonts family (default JetBrains Mono); `viewport` the take's frame in pixels (default: the shot's, or its envelope's box) | `cast demo.cast speed 1.5 idle 0.6s` |
+| `page <route> [viewport <W>x<H>] [wait <time>] [step <hook>] [still] <words>` | a page filmed frame by frame: before each frame it calls `window[step](t)` (default `__trailerStep`), then waits for its `shot-ready` mark; its other words are the url's query; filmed by the machine's Chrome or Chromium, which montage drives itself (`MONTAGE_CHROME` names another), or by a host's browser (`setHost({ filmUrl })`); the bare command films an http url, a route (`/pricing`) needs a host that serves the repo | `page /look theme dark` |
 | `grid <a>,<b>,… [pop <time>] [grow <s>,<s>]` | up to nine takes of other shots or footage in one frame, each playing<br>`pop` cell i pops in at i times this; `grow` nine cells grow out of the first, settled on 2 by 2 then on all nine at these seconds | `grid a,b,c,d pop 0.2s` |
 | `split <a>,<b>[,<c>] [angle <deg>] [slide <time>]` | two or three takes cut by slanted seams, each pane sliding in<br>`angle` the seams lean this far from upright, 0 to 70; `slide` how long each pane slides in (default 0.3 s) | `split a,b angle 40` |
 | `stage [<picture> \| paper <#colour> \| card] [rate <n>]` | a picture the engine draws itself: a ground (the card by default), then the shot's `layer` lines over it (The stage)<br>`rate` drawings a second, 1 to 120 (default every frame); 12 gives the cut out look | `stage paper #fad28c rate 12` |
@@ -457,6 +459,43 @@ shot hello 6s
 
 **Entrances**, for `in`: `pop` pops up from small, a little past its size; `rise` rises into place; `drop` drops into place; `fade` fades in; `slam` slams down from large, as a stamp; `grow` grows from nothing. **Exits**, for `out`: `fade` fades out; `shrink` shrinks to nothing; `sink` sinks away; `fly` flies off.
 
+### Envelopes and terminals
+
+`wrap` shows a shot in a browser, a window or a phone over the brand's ground; `film cast` films a terminal. Together they show a command line tool as it runs. Every envelope works on any shot but a grid or a split: a clip, an image, a page, a cast, a stage. Example: `examples/envelopes`.
+
+```
+shot terminal 4s
+  film cast demo.cast speed 1.5 idle 0.6s
+  wrap window title "my-project"
+
+shot site 3s
+  film url http://localhost:5173/pricing
+  wrap browser
+
+shot phone 3s
+  film image screen.png
+  wrap phone on #f2e8d5
+```
+
+**Envelopes**:
+
+| envelope | what it draws | frame |
+|---|---|---|
+| `wrap browser` | a Chrome like window: its tabs and lights, back, forward, reload and the address bar | <img src="docs/words/wrap-browser.png" alt="browser" height="40"> |
+| `wrap window` | a desktop window: its title bar and three lights | <img src="docs/words/wrap-window.png" alt="window" height="40"> |
+| `wrap phone` | a modern phone: its frame and side buttons, the status bar with the time, the island, the signal and the battery | <img src="docs/words/wrap-phone.png" alt="phone" height="40"> |
+
+**A cast** <img src="docs/words/film-cast.png" alt="cast" height="40"> replays an asciicast v2 file as it is (`asciinema rec`, or a recording kept from a script's take, `<take>.cast` beside it). A script, json, is recorded for real each time its take films, so `--refilm` shows what the command prints now:
+
+| field | what it is |
+|---|---|
+| `cols, rows` | the terminal's size in cells |
+| `cmd` | the command as a list of words: `["bash", "--norc", "--noprofile", "-i"]` |
+| `cwd, env` | the folder it runs in, from the script's own; its variables, `$NAME` the caller's |
+| `steps` | in order, each `{ wait?, cap?, optional?, pause?, type?, cps?, steady?, end? }`: wait for a pattern the output prints (`cap` seconds at most, `optional` skips it when it never prints), pause, type the keys (`\r` enter, `\u001b[B` down) at `cps` keys a second with a human rhythm (`steady` an even one), then rest `end` seconds |
+| `max, kill, drain` | the most seconds it records (180); stop the command after the last step; seconds of output kept after it (1.5) |
+| `hide` | patterns cut from what it prints before it is kept; a match the cut missed fails the recording |
+
 ### Times
 
 | form | what it is |
@@ -613,7 +652,8 @@ Every line works with Bun and ffmpeg alone, except:
 
 | line | what it needs |
 |---|---|
-| `film url`, `film page` | only under a host that films pages (`setHost({ filmUrl })`): the bare command has none, so `check` passes the line and the build fails on it |
+| `film url`, `film page` | filmed by the machine's Chrome or Chromium, which montage drives itself (`MONTAGE_CHROME` names another), or by a host's browser (`setHost({ filmUrl })`); the bare command films an http url, a route (`/pricing`) needs a host that serves the repo |
+| `film cast` | Chrome or Chromium, as `film url`; a script, Bun's pty (Bun 1.3.5 or later) and python3 to make it the command's terminal; the font from Google Fonts once |
 | `film recording` | a host's screen recorder (`setHost({ recording })`) |
 | a brand, its styles, a logo, voices | `montage.config.ts` (Project config), or a host |
 | `sfx "<prompt>"`, `music "<prompt>"`, a designed or cloned voice | comfy-ts on the PATH and the module folder `montage.config.ts` names (`comfy`) |

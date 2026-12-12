@@ -108,6 +108,8 @@ describe('every word of the code has its line', () => {
             ['flash', L.SHOT.flash!.words, inShot('flash @@')],
             ['layer', L.LAYER_WORDS, onStage('layer fill #000000 @@')],
             ['film stage', L.FILMS.stage!.words, 'trailer x\nshot demo 2s\n  film stage card @@'],
+            ['film cast', L.FILMS.cast!.words, 'trailer x\nshot demo 2s\n  film cast a.cast @@'],
+            ...(['browser', 'window', 'phone'] as const).map((k): [string, Readonly<Record<string, unknown>> | undefined, string] => [`wrap ${k}`, L.SHOT.wrap!.words, inShot(`wrap ${k} @@`)]),
             ...(['clip a.mp4', 'image a.png', 'card', 'run "x {out}"', 'url /x', 'grid a,b', 'split a,b'] as const).map(
                 (f): [string, Readonly<Record<string, unknown>> | undefined, string] => [`film ${f}`, L.FILMS[f.split(' ')[0] as keyof typeof L.FILMS]!.words, `trailer x\nshot demo 2s\n  film ${f} @@\n${CELLS}`],
             ),

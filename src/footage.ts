@@ -36,6 +36,8 @@ export function filmLineOf(shot: Shot, f: Extract<TakeFilm, { kind: 'cli' }>, c:
 export function specFor(shot: Shot, f: TakeFilm, c: TakeContext): { spec: TakeSpec; argv?: string[] } {
     // a run keys the files it says it reads, by their content
     if (f.kind === 'run') return { spec: specOf(f, Object.fromEntries((f.reads ?? []).map((p) => [`reads:${p}`, c.recipes.get(`reads:${p}`)?.text ?? '']))) }
+    // a cast keys its file by content
+    if (f.kind === 'cast') return { spec: specOf(f, { [`cast:${f.path}`]: c.recipes.get(`cast:${f.path}`)?.text ?? '' }) }
     if (f.kind !== 'cli') return { spec: specOf(f) }
     const line = filmLineOf(shot, f, c)
     // a declared file word keys its content, and reaches the row as its repo relative path
@@ -141,7 +143,7 @@ export async function filmTake(tk: Take, c: FilmContext): Promise<Take> {
     const still = takeIsStill(f)
     let said = ''
     for (let attempt = 1; ; attempt++) {
-        said = f.kind === 'url' || f.kind === 'page' ? await urlTake(tk, f, part, seconds, c) : await commandTake(tk, f, part, seconds, c)
+        said = f.kind === 'url' || f.kind === 'page' ? await urlTake(tk, f, part, seconds, c) : f.kind === 'cast' ? await castTake(tk, f, part, seconds, c) : await commandTake(tk, f, part, seconds, c)
         if (still || !c.holes) break
         const holes = await (await import('./holes.ts')).takeHoles(part)
         if (holes.length === 0) break
@@ -174,7 +176,7 @@ export async function filmTake(tk: Take, c: FilmContext): Promise<Take> {
 }
 
 /** a take a command writes at `part` (a `film run`, a project CLI row); what it said, or a throw with its last lines */
-async function commandTake(tk: Take, f: Exclude<TakeFilm, { kind: 'url' | 'page' }>, part: string, seconds: number | null, c: FilmContext): Promise<string> {
+async function commandTake(tk: Take, f: Exclude<TakeFilm, { kind: 'url' | 'page' | 'cast' }>, part: string, seconds: number | null, c: FilmContext): Promise<string> {
     if (f.kind === 'cli' && c.cli === null) throw new Error(`shot ${tk.shot.name} (line ${f.line}): film ${f.argv.join(' ')} needs the project CLI (the cli script of package.json)`)
     const argv = f.kind === 'run' ? ['sh', '-c', runCommand(f, { out: part, seconds, size: c.t.size, fps: c.t.fps })] : cliArgv(c.cli!, f, part, seconds, tk.argv)
     // the cut's frame and rate: a row that films at the cut's size reads them; a draft's row may film smaller and quicker
@@ -201,5 +203,17 @@ async function urlTake(tk: Take, f: Extract<TakeFilm, { kind: 'url' | 'page' }>,
     } catch (e) {
         rmSync(part, { force: true })
         throw new Error(`shot ${tk.shot.name} (line ${f.line}): film ${f.kind} ${f.route}: ${(e as Error).message}`)
+    }
+}
+
+/** a `film cast` take, the terminal drawn by montage's own browser; a throw names the shot, its line and the reason */
+async function castTake(tk: Take, f: Extract<TakeFilm, { kind: 'cast' }>, part: string, seconds: number | null, c: FilmContext): Promise<string> {
+    try {
+        if (!f.file) throw new Error('its file was not found at load')
+        const { filmCast } = await import('./cast/film.ts')
+        return await filmCast(f.file, f, { out: part, seconds: seconds ?? 2, size: f.viewport ?? c.t.size, fps: c.t.fps, recordTo: `${tk.file}.cast`, say: c.say })
+    } catch (e) {
+        rmSync(part, { force: true })
+        throw new Error(`shot ${tk.shot.name} (line ${f.line}): film cast ${f.path}: ${(e as Error).message}`)
     }
 }

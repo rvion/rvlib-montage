@@ -97,7 +97,7 @@ describe('the trailer grammar', () => {
 
     test('an unknown film word fails at its line and lists what this repo films', () => {
         const { errors } = parseTrailer('trailer x\nshot a 2s\n  film above 1,2\n', { verbs: VERBS })
-        expect(errors).toEqual([{ line: 3, message: 'film: unknown kind above (clip, recording, image, card, run, url, page, grid, split, stage, or a film row of the project CLI: shot, clip, world fly)' }])
+        expect(errors).toEqual([{ line: 3, message: 'film: unknown kind above (clip, recording, image, card, run, url, page, cast, grid, split, stage, or a film row of the project CLI: shot, clip, world fly)' }])
         const none = parseTrailer('trailer x\nshot a 2s\n  film above 1,2\n', { verbs: null }).errors[0]!.message
         expect(none).toContain('no project CLI')
     })

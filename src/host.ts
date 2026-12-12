@@ -114,9 +114,7 @@ export const DEFAULT_HOST: Host = {
         throw new Error(`film recording ${ref}: this program has no recorder; film clip <file> reads a video`)
     },
     browserLanes: async () => Math.max(1, Math.min(4, Math.floor(cpus().length / 4))),
-    filmUrl: async (f) => {
-        throw new Error(`film ${f.kind} ${f.route}: this program films no page; film run "<command writing {out}>" films anything a command can record`)
-    },
+    filmUrl: async (f, o) => (await import('./page-film.ts')).filmUrlHere(f, o),
     shotPlan: async () => ({ plan: { shots: {} }, items: () => null }),
     writeFacts: () => undefined,
     coverKept: null,

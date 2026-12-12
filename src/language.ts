@@ -10,6 +10,7 @@ import type { MoveKind } from './motion.ts'
 import type { BassStyle } from './score/compose.ts'
 import type { INST, KIT } from './score/palette.ts'
 import type { TrailerSoundInput } from './sound/brand.ts'
+import type { WrapKind } from './wrap.ts'
 import type { WordType } from './words.ts'
 
 /** a line of the language: its form, what it does, a small example; `words` the option words it takes, each its
@@ -38,7 +39,7 @@ export const voiceNote = 'read by the voice `montage.config.ts` names (`voice`, 
 /** the start and end images */
 export const thumbnailNote = 'an image you supply: any frame works, and `rvlib-montage shot <name>` writes nine frames of a shot to pick from'
 /** page films */
-export const pageNote = 'only under a host that films pages (`setHost({ filmUrl })`): the bare command has none, so `check` passes the line and the build fails on it'
+export const pageNote = 'filmed by the machine\'s Chrome or Chromium, which montage drives itself (`MONTAGE_CHROME` names another), or by a host\'s browser (`setHost({ filmUrl })`); the bare command films an http url, a route (`/pricing`) needs a host that serves the repo'
 
 export const HEADER: Readonly<Record<string, LineDoc>> = {
     trailer: { form: 'trailer <name>', means: "the cut's name: its outputs are named after it", example: 'trailer launch' },
@@ -127,7 +128,37 @@ export const SHOT: Readonly<Record<string, LineDoc>> = {
     shake: { form: 'shake [at <time>] [for <time>] [strength <n>]', means: 'the picture shakes (default 0.4 s, strength 1, 0.2 to 3)', example: 'shake at 1s strength 2', words: { at: 'when it starts', for: 'how long it shakes', strength: 'how hard, 0.2 to 3' } },
     flash: { form: 'flash [at <time>] [for <time>]', means: 'a white flash (default 0.25 s)', example: 'flash at 1s', words: { at: 'when it flashes', for: 'how long' } },
     layer: { form: 'layer <thing> [<words>]', means: 'a thing a `film stage` draws over its ground, in the order written (The stage)', example: 'layer stamp "DONE" pos 1000,400 rot -10 in slam 0.14s' },
+    wrap: {
+        form: 'wrap browser|window|phone [<words>]',
+        means: "the shot in an envelope over the brand's ground (Envelopes and terminals): its take fills the envelope's box; a page or a cast wrapped films at the box's shape",
+        example: 'wrap browser url "example.com/pricing"',
+        words: {
+            url: "the browser's address bar (default: a page film's http url)",
+            title: "the browser's tab, the window's title bar (default: a cast's file name in a window)",
+            on: "what lies under it: a colour or a picture (default: the brand's ground)",
+            scale: "its height, a share of the frame's, 0.3 to 1 (browser 0.86, window 0.84, phone 0.9)",
+            shadow: 'its shadow, 0 to 1 (default 0.5)',
+            light: 'the light chrome; dark by default',
+        },
+    },
 }
+
+/** the envelopes of `wrap`; each has its frame in docs/words/wrap-<kind>.png */
+export const WRAP_DOCS: Readonly<Record<WrapKind, string>> = {
+    browser: 'a Chrome like window: its tabs and lights, back, forward, reload and the address bar',
+    window: 'a desktop window: its title bar and three lights',
+    phone: 'a modern phone: its frame and side buttons, the status bar with the time, the island, the signal and the battery',
+}
+
+/** a cast script's fields: `film cast <script.json>` records it in a pty each time the take films */
+export const CAST_SCRIPT_DOCS: readonly (readonly [string, string])[] = [
+    ['cols, rows', "the terminal's size in cells"],
+    ['cmd', 'the command as a list of words: `["bash", "--norc", "--noprofile", "-i"]`'],
+    ['cwd, env', "the folder it runs in, from the script's own; its variables, `$NAME` the caller's"],
+    ['steps', 'in order, each `{ wait?, cap?, optional?, pause?, type?, cps?, steady?, end? }`: wait for a pattern the output prints (`cap` seconds at most, `optional` skips it when it never prints), pause, type the keys (`\\r` enter, `\\u001b[B` down) at `cps` keys a second with a human rhythm (`steady` an even one), then rest `end` seconds'],
+    ['max, kill, drain', 'the most seconds it records (180); stop the command after the last step; seconds of output kept after it (1.5)'],
+    ['hide', 'patterns cut from what it prints before it is kept; a match the cut missed fails the recording'],
+]
 
 /** the things a `layer` line draws */
 export const LAYER_THINGS: Readonly<Record<(typeof THINGS)[number], LineDoc>> = {
@@ -224,6 +255,20 @@ export const FILMS: Readonly<Record<CoreFilm | 'row', LineDoc>> = {
         means: `a page of the dev url (a route) or any http url; ${pageNote}`,
         example: 'url /pricing viewport 1280x800 wait 1s',
         words: { viewport: "the page's css size", wait: 'how long it waits before it films', still: 'a png of the page, else a clip of its largest canvas' },
+    },
+    cast: {
+        form: 'cast <file.cast | script.json> [from <time>] [speed <k>] [idle <time>] [trickle <n>] [theme dark|light] [font "<family>"] [viewport <W>x<H>]',
+        means: 'a terminal session drawn by xterm.js: an asciicast replayed, or a script recorded for real in a pty each time the take films, its keys typed with a human rhythm (Envelopes and terminals); the terminal fills the take, its cells as big as they fit',
+        example: 'cast demo.cast speed 1.5 idle 0.6s',
+        words: {
+            from: 'the cast time the take starts at',
+            speed: 'cast seconds a second of the take, 0.1 to 20',
+            idle: 'a pause longer than this is cut to it',
+            trickle: 'a burst printed at once spread at this many lines a second',
+            theme: 'dark (default) or light',
+            font: 'a Google Fonts family (default JetBrains Mono)',
+            viewport: "the take's frame in pixels (default: the shot's, or its envelope's box)",
+        },
     },
     page: {
         form: 'page <route> [viewport <W>x<H>] [wait <time>] [step <hook>] [still] <words>',
@@ -552,6 +597,7 @@ export const SOUND_BRAND_DOCS: Readonly<Record<keyof TrailerSoundInput, string>>
 /** what a line needs beyond Bun and ffmpeg */
 export const NEEDS: readonly (readonly [string, string])[] = [
     ['`film url`, `film page`', pageNote],
+    ['`film cast`', "Chrome or Chromium, as `film url`; a script, Bun's pty (Bun 1.3.5 or later) and python3 to make it the command's terminal; the font from Google Fonts once"],
     ['`film recording`', "a host's screen recorder (`setHost({ recording })`)"],
     ['a brand, its styles, a logo, voices', '`montage.config.ts` (Project config), or a host'],
     ['`sfx "<prompt>"`, `music "<prompt>"`, a designed or cloned voice', 'comfy-ts on the PATH and the module folder `montage.config.ts` names (`comfy`)'],
@@ -577,7 +623,7 @@ export const cutExample = (k: CutKind): string => (k === 'hard' ? 'cut hard' : `
 export const moveExample = (m: MoveKind): string => `title "Hello" in ${m}`
 
 /** the strips a visual word has in docs/words/, by file stem */
-export const stripFiles = (): string[] => [...Object.keys(CUT_DOCS).map((k) => `cut-${k}`), ...Object.keys(STYLE_DOCS).map((k) => `style-${k}`), ...Object.keys(MOVE_DOCS).map((k) => `move-${k}`)]
+export const stripFiles = (): string[] => [...Object.keys(CUT_DOCS).map((k) => `cut-${k}`), ...Object.keys(STYLE_DOCS).map((k) => `style-${k}`), ...Object.keys(MOVE_DOCS).map((k) => `move-${k}`), ...Object.keys(WRAP_DOCS).map((k) => `wrap-${k}`), 'film-cast']
 
 export const LANGUAGE_START = '<!-- language: written by `bun scripts/language.ts` from src/language.ts; edit there, never here -->'
 export const LANGUAGE_END = '<!-- /language -->'
@@ -629,6 +675,11 @@ export function languageReference(): string {
     say(`**Paper words**, on a label, a stamp, a bubble, a badge or a note: ${Object.entries(PAPER_WORDS).map(([k, v]) => `${code(k)} ${cell(v)}`).join('; ')}.`)
     say('**Words** every layer takes:', table(['word', 'what it does', 'example'], Object.entries(LAYER_WORDS).map(([k, v]) => [code(k), cell(v.means), ex(v.example ?? '')])))
     say(`**Entrances**, for \`in\`: ${Object.entries(ENTRANCE_DOCS).map(([k, v]) => `${code(k)} ${v}`).join('; ')}. **Exits**, for \`out\`: ${Object.entries(EXIT_DOCS).map(([k, v]) => `${code(k)} ${v}`).join('; ')}.`)
+    say('### Envelopes and terminals')
+    say("`wrap` shows a shot in a browser, a window or a phone over the brand's ground; `film cast` films a terminal. Together they show a command line tool as it runs. Every envelope works on any shot but a grid or a split: a clip, an image, a page, a cast, a stage. Example: `examples/envelopes`.")
+    say(fence('shot terminal 4s', '  film cast demo.cast speed 1.5 idle 0.6s', '  wrap window title "my-project"', '', 'shot site 3s', '  film url http://localhost:5173/pricing', '  wrap browser', '', 'shot phone 3s', '  film image screen.png', '  wrap phone on #f2e8d5'))
+    say('**Envelopes**:', table(['envelope', 'what it draws', 'frame'], (Object.entries(WRAP_DOCS) as [WrapKind, string][]).map(([k, v]) => [code(`wrap ${k}`), cell(v), img(`wrap-${k}`, k)])))
+    say(`**A cast** ${img('film-cast', 'cast')} replays an asciicast v2 file as it is (\`asciinema rec\`, or a recording kept from a script's take, \`<take>.cast\` beside it). A script, json, is recorded for real each time its take films, so \`--refilm\` shows what the command prints now:`, table(['field', 'what it is'], CAST_SCRIPT_DOCS.map(([k, v]) => [code(k), cell(v)])))
     say('### Times', table(['form', 'what it is'], TIME_DOCS.map(([k, v]) => [code(k), cell(v)])))
     say('### The score')
     say('Music composed in the file, beside the shots it scores: `score` and its `track`, `drums` and `code` lines in the header, then under each `section` a `play` line a track. The synth renders it offline with no dependency; `rvlib-montage score` plays and draws it alone.')

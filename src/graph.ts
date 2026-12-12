@@ -33,11 +33,17 @@ export interface SplitMasks {
     seams: string
 }
 
+/** an envelope round a shot (wrap.ts drawWrap): its picture, laid over the frame, and the box its take fills */
+export interface Wrapped {
+    file: string
+    box: { x: number; y: number; w: number; h: number }
+}
+
 /** what each shot is drawn from: a video and its length, a still image held for the shot, or a grid or a split of
  *  other takes laid under its frame (stitch.ts gridMask, splitMasks) */
 export type Source =
-    | { footage: string; seconds: number }
-    | { image: string }
+    | { footage: string; seconds: number; wrap?: Wrapped }
+    | { image: string; wrap?: Wrapped }
     | { grid: GridCell[]; pop: number; grow?: [number, number]; mask: string }
     | { split: GridCell[]; angle: number; slide: number; masks: SplitMasks }
 
@@ -425,19 +431,27 @@ export function pieceArgs(a: Pick<StitchInput, 't' | 'sources' | 'titles' | 'loo
             })
             const sm = input('-loop', '1', '-framerate', String(fps), '-t', n3(len + 0.1), '-i', src.masks.seams)
             graph.push(`[p${i}_${src.split.length}][${sm}:v]overlay=x=0:y=0:format=auto,trim=duration=${n3(len)},setpts=PTS-STARTPTS,fps=${fps}${skip > 0 ? `,trim=start_frame=${skip}` : ''},setsar=1,format=yuv420p${frameF}${pushF}${tail}`)
-        } else if ('image' in src) {
-            // read at the cut's rate: a still read at the demuxer's 25 fps breaks the xfade of a cut into it
-            const k = input('-framerate', String(fps), '-i', src.image)
-            graph.push(`[${k}:v]scale=${W}:${H}:force_original_aspect_ratio=increase:out_range=pc,crop=${W}:${H},setsar=1${frameF},loop=loop=${frames - 1}:size=1:start=0,setpts=N/${fps}/TB${pushF}${tail}`)
         } else {
-            const avail = Math.max(0, src.seconds - s.from)
-            // seeking at the input decodes only what the shot shows of a long footage
-            const k = input(...DECODE, '-ss', n3(s.from), '-t', n3(Math.min(avail, len) + 0.1), '-i', src.footage)
-            graph.push(
-                `[${k}:v]trim=duration=${n3(Math.min(avail, len))},setpts=PTS-STARTPTS,fps=${fps}${skip > 0 ? `,trim=start_frame=${skip}` : ''},` +
-                    `${cropF ? `${cropF},` : ''}scale=${W}:${H}:force_original_aspect_ratio=increase:${FULL_601},crop=${W}:${H},setsar=1,` +
-                    `tpad=stop_mode=clone:stop_duration=${n3(len)}${pushF}${tail}`,
-            )
+            // a wrapped take fills its envelope's box, padded to the frame, the envelope laid over it; its push and
+            // shakes move the whole picture
+            const [bw, bh] = src.wrap ? [src.wrap.box.w, src.wrap.box.h] : [W, H]
+            const pad = src.wrap ? `,pad=${W}:${H}:${src.wrap.box.x}:${src.wrap.box.y}:black` : ''
+            const over = src.wrap ? `[w${i}];[w${i}][${input('-loop', '1', '-framerate', String(fps), '-t', n3(len + 0.1), '-i', src.wrap.file)}:v]overlay=x=0:y=0:format=auto` : ''
+            if ('image' in src) {
+                // read at the cut's rate: a still read at the demuxer's 25 fps breaks the xfade of a cut into it
+                const k = input('-framerate', String(fps), '-i', src.image)
+                const frameB = cropF ? `,${cropF},scale=${bw}:${bh}` : ''
+                graph.push(`[${k}:v]scale=${bw}:${bh}:force_original_aspect_ratio=increase:out_range=pc,crop=${bw}:${bh},setsar=1${frameB}${pad},loop=loop=${frames - 1}:size=1:start=0,setpts=N/${fps}/TB${over}${pushF}${tail}`)
+            } else {
+                const avail = Math.max(0, src.seconds - s.from)
+                // seeking at the input decodes only what the shot shows of a long footage
+                const k = input(...DECODE, '-ss', n3(s.from), '-t', n3(Math.min(avail, len) + 0.1), '-i', src.footage)
+                graph.push(
+                    `[${k}:v]trim=duration=${n3(Math.min(avail, len))},setpts=PTS-STARTPTS,fps=${fps}${skip > 0 ? `,trim=start_frame=${skip}` : ''},` +
+                        `${cropF ? `${cropF},` : ''}scale=${bw}:${bh}:force_original_aspect_ratio=increase:${FULL_601},crop=${bw}:${bh},setsar=1${pad},` +
+                        `tpad=stop_mode=clone:stop_duration=${n3(len)}${over}${pushF}${tail}`,
+                )
+            }
         }
     }
 

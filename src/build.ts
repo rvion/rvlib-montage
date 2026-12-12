@@ -200,6 +200,14 @@ function findRecipes(l: Loaded): TrailerError[] {
                 // its bytes by their digest: an image read as text would lose them
                 else l.recipes.set(`reads:${p}`, { path: relative(l.root, abs), text: new Bun.CryptoHasher('sha1').update(readFileSync(abs)).digest('hex') })
             }
+        if (f?.kind === 'cast') {
+            const abs = fileOf(f.path, l)
+            if (!abs) out.push({ line: f.line, message: `film cast: no file ${f.path} beside the .trailer or from the repo root` })
+            else {
+                f.file = abs
+                l.recipes.set(`cast:${f.path}`, { path: relative(l.root, abs), text: new Bun.CryptoHasher('sha1').update(readFileSync(abs)).digest('hex') })
+            }
+        }
         if (f?.kind !== 'cli') continue
         for (const i of f.files ?? []) {
             const w = f.argv[i]!
@@ -328,6 +336,7 @@ function checkFiles(l: Loaded): TrailerError[] {
     for (const s of l.t.shots) {
         if (s.film?.kind === 'clip' || s.film?.kind === 'image') need(s.film.line, `film ${s.film.kind}`, s.film.path)
         if (s.film?.kind === 'stage' && 'image' in s.film.ground) need(s.film.line, 'film stage', s.film.ground.image)
+        if (s.wrap?.on && 'picture' in s.wrap.on) need(s.wrap.line, 'wrap on', s.wrap.on.picture)
         for (const ly of s.layers ?? []) for (const p of layerFiles(ly)) need(ly.line, `layer ${ly.thing.kind}`, p)
         for (const ti of s.titles) if (ti.fx?.font && /\.(ttf|otf|woff2?)$/i.test(ti.fx.font)) need(ti.line, 'title font', ti.fx.font)
         for (const x of s.sfx) if (isFileSound(x.id, x)) need(x.line, 'sfx', x.id)
@@ -442,6 +451,7 @@ const filmText = (f: Film | null): string => {
     if (f.kind === 'cli') return f.argv.join(' ')
     if (f.kind === 'url') return `url ${f.route}${f.viewport ? ` viewport ${f.viewport.join('x')}` : ''}${f.still ? ' still' : ''}`
     if (f.kind === 'page') return `page ${f.route}${f.query.length ? ` ${f.query.join(' ')}` : ''}, stepped by ${f.step}${f.still ? ', still' : ''}`
+    if (f.kind === 'cast') return `cast ${f.path}${f.speed ? ` at ${f.speed}x` : ''}`
     if (f.kind === 'grid') return `grid of ${f.cells.join(', ')}${f.pop ? `, a cell every ${secs(f.pop)}` : ''}${f.grow ? `, growing to ${f.grow.map(secs).join(' and ')}` : ''}`
     if (f.kind === 'split') return `split of ${f.cells.join(', ')}, seams at ${f.angle}°${f.slide ? `, sliding in over ${secs(f.slide)}` : ''}`
     if (f.kind === 'stage') return `stage on ${'image' in f.ground ? f.ground.image : 'paper' in f.ground ? `paper ${f.ground.paper}` : 'the card'}`
@@ -729,6 +739,17 @@ async function stitchInput(l: Loaded, takes: readonly Take[], shots: readonly Sh
         const tk = takeOf(s)!
         return tk.stamp!.seconds === 0 ? { image: tk.file } : { footage: tk.file, seconds: tk.stamp!.seconds }
     }))
+    // a wrapped shot's take shows in its envelope's box, the envelope drawn once over it
+    for (const [i, s] of shots.entries()) {
+        const src = sources[i]
+        if (!s.wrap || !src || !('footage' in src || 'image' in src)) continue
+        const { drawWrap } = await import('./wrap.ts')
+        const on = s.wrap.on
+        const f = s.film
+        const url = (f?.kind === 'url' || f?.kind === 'page') && /^https?:\/\//.test(f.route) ? f.route : null
+        const title = f?.kind === 'cast' && s.wrap.kind === 'window' ? basename(f.path).replace(/\.(cast|json)$/i, '') : null
+        sources[i] = { ...src, wrap: await drawWrap(pieces, { wrap: s.wrap, size: l.t.size, ground: look.ground, picture: on && 'picture' in on ? fileOf(on.picture, l) : null, url, title }) }
+    }
     const styleErrors = resolveStyles(l.t, brand?.trailer?.styles ?? {})
     if (styleErrors.length > 0) throw new Refused(styleErrors.map((e) => `${relative(l.root, l.file)}:${e.line}: ${e.message}`).join('\n'))
     const motions = titleMotions({ ...l.t, shots: [...shots] })

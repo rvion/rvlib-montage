@@ -12,11 +12,11 @@ export function footageKey(version: unknown, recipe: unknown, size: readonly [nu
 }
 
 /** a film that writes a take of its own: the others are read where they lie (a clip, an image) or drawn (a card) */
-export type TakeFilm = Extract<Film, { kind: 'run' | 'cli' | 'url' | 'page' }>
-export const isTake = (f: Film | null): f is TakeFilm => f?.kind === 'run' || f?.kind === 'cli' || f?.kind === 'url' || f?.kind === 'page'
+export type TakeFilm = Extract<Film, { kind: 'run' | 'cli' | 'url' | 'page' | 'cast' }>
+export const isTake = (f: Film | null): f is TakeFilm => f?.kind === 'run' || f?.kind === 'cli' || f?.kind === 'url' || f?.kind === 'page' || f?.kind === 'cast'
 
 /** the take is one picture, held for the shot */
-export const takeIsStill = (f: TakeFilm): boolean => (f.kind === 'cli' ? f.output === 'still' : f.still === true)
+export const takeIsStill = (f: TakeFilm): boolean => (f.kind === 'cli' ? f.output === 'still' : f.kind === 'cast' ? false : f.still === true)
 
 /** the seconds a clip take films: what the shot shows rounded up to 2 s (so a small edit never films again), exactly
  *  that, or none when it films as long as it plays; a still: none */
@@ -32,6 +32,11 @@ const defaultLength = (f: TakeFilm): TakeLength => (f.kind === 'cli' && f.length
 export function recipeOf(f: TakeFilm): unknown {
     if (f.kind === 'cli') {
         const { line: _l, version: _v, length: _n, ...recipe } = f
+        return recipe
+    }
+    if (f.kind === 'cast') {
+        // its file is where this machine found it: its content keys the take (specOf's files)
+        const { line: _l, file: _f, ...recipe } = f
         return recipe
     }
     const { line: _line, ...recipe } = f

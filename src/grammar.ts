@@ -1,4 +1,5 @@
 import { type Layer, LayerError, layerLine } from './layer.ts'
+import { type Wrap, WrapError, wrapLine, wrapViewport } from './wrap.ts'
 import { MOVES, type Move, type MoveKind } from './motion.ts'
 import { type LineWord, type Moment, slotText, type Typed, typedFilm, type Words } from './words.ts'
 
@@ -59,7 +60,7 @@ export type CutKind = 'hard' | 'fade' | 'fade-fast' | 'fade-slow' | 'dissolve' |
     | 'open-h' | 'close-h' | 'open-v' | 'close-v' | 'circle' | 'circle-close' | 'circle-crop' | 'rect-crop' | 'pixel' | 'glitch' | 'leak'
 /** a drawn cut's length when its line names none: a whip snaps, a leak burns slowly */
 export const CUT_SECONDS: Partial<Record<CutKind, number>> = { 'whip-left': 0.35, 'whip-right': 0.35, 'whip-up': 0.35, 'whip-down': 0.35, glitch: 0.3, leak: 0.8 }
-export const CORE_FILMS = ['clip', 'recording', 'image', 'card', 'run', 'url', 'page', 'grid', 'split', 'stage'] as const
+export const CORE_FILMS = ['clip', 'recording', 'image', 'card', 'run', 'url', 'page', 'cast', 'grid', 'split', 'stage'] as const
 
 /** the most frames a second a cut runs at */
 export const FPS_MAX = 60
@@ -123,6 +124,9 @@ export type Film =
     /** a page filmed frame by frame through the house shot service: `window[step](t)` before each frame, then its ready
      *  mark; `query` its words (`key value`, cues made seconds of the take) as the url's query, in the order written */
     | { kind: 'page'; line: number; route: string; query: string[]; flags?: string[]; step: string; viewport?: [number, number]; wait?: number; still?: true; at?: number }
+    /** a terminal session drawn by xterm.js (cast/film.ts): an asciicast replayed, or a script recorded in a pty each time
+     *  the take films; `file` the path found at load, never part of the take's key; `viewport` the take's frame */
+    | { kind: 'cast'; line: number; path: string; file?: string; viewport?: [number, number]; from?: number; speed?: number; idle?: number; trickle?: number; theme?: 'dark' | 'light'; font?: string }
     /** other shots' or footage blocks' takes tiled, each cell playing live; `pop`: cell i pops in at i times it; `grow`:
      *  nine cells growing out of the first, settled on the 2 by 2 block then the whole at these seconds */
     | { kind: 'grid'; line: number; cells: string[]; pop: number; grow?: [number, number] }
@@ -444,6 +448,8 @@ export interface Shot {
     offcut?: true
     /** a stage's things, in draw order (`layer` lines, layer.ts) */
     layers?: Layer[]
+    /** the envelope the shot is shown in (`wrap`, wrap.ts) */
+    wrap?: Wrap
 }
 
 /** the tempo a line counts bars and beats in */
@@ -1034,6 +1040,20 @@ function coreFilm(kind: string, ws: Word[], line: number): Film {
                 ...(p.wait !== undefined ? { wait: p.wait as number } : {}),
                 ...(p.still ? { still: true as const } : {}),
             }
+        }
+        case 'cast': {
+            const path = pathWord('film cast', ws[1])
+            if (!/\.(cast|json)$/i.test(path)) bad(`film cast wants an asciicast (.cast) or a script to record (.json), got ${path}`)
+            const p = pairs(`film cast ${path}`, ws.slice(2), {
+                from: at,
+                speed: (w, k) => num(k, w, 0.1, 20),
+                idle: at,
+                trickle: (w, k) => num(k, w, 1, 1000),
+                theme: (w, k) => word(k, w, /^(dark|light)$/),
+                font: (w, k) => (w ? w.text : bad(`${k} wants a font family, "JetBrains Mono"`)),
+                viewport: (w, k) => sizeWord(k, w, 16, 7680),
+            })
+            return { kind, line, path, ...(p as Omit<Extract<Film, { kind: 'cast' }>, 'kind' | 'line' | 'path'>) }
         }
         case 'grid': {
             const cells = cellList('film grid', ws[1], 1, GRID_MAX)
@@ -1782,6 +1802,16 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                     s.flashes.push(x)
                     break
                 }
+                case 'wrap': {
+                    if (s.wrap) bad(`shot ${s.name} already wraps on line ${s.wrap.line}`)
+                    try {
+                        s.wrap = wrapLine(rest, n)
+                    } catch (e) {
+                        if (e instanceof WrapError) bad(e.message)
+                        throw e
+                    }
+                    break
+                }
                 case 'layer': {
                     try {
                         ;(s.layers ??= []).push(layerLine(expandPresets(rest, n, presets), n, (what, w) => time(what, w as Word | undefined)))
@@ -1792,7 +1822,7 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                     break
                 }
                 default:
-                    bad(`unknown word ${head.text} in shot ${s.name} (film, title, progress, sfx, voice, music, starts, cut, from, push, frame, lift, shake, flash, layer, shot)`)
+                    bad(`unknown word ${head.text} in shot ${s.name} (film, title, progress, sfx, voice, music, starts, cut, from, push, frame, lift, shake, flash, layer, wrap, shot)`)
             }
         } catch (e) {
             if (!(e instanceof LineError)) throw e
@@ -1821,6 +1851,13 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
     if (pre.code && !t.score && !staged) errors.push({ line: pre.code.line, message: 'code is the score\'s and the stage\'s: write score tempo <bpm> in the header, or a shot that films stage' })
     // the stage reads the code block too, score or none
     if (pre.code) t.code = pre.code
+    for (const s of t.shots) {
+        const f = s.film
+        if (!s.wrap || !f) continue
+        if (f.kind === 'grid' || f.kind === 'split') errors.push({ line: s.wrap.line, message: `wrap: shot ${s.name} films ${f.kind}, which lays out its own cells; wrap the shots it reads` })
+        // a page or a terminal wrapped films at the shape of the envelope's box, so nothing of it is cropped
+        else if ((f.kind === 'url' || f.kind === 'page' || f.kind === 'cast') && !f.viewport) f.viewport = wrapViewport(s.wrap, t.size, f.kind === 'cast' ? 'cast' : 'page')
+    }
     for (const s of [...t.shots, ...t.footage]) {
         if (s.layers?.length && s.film && s.film.kind !== 'stage') errors.push({ line: s.layers[0]!.line, message: `layer: shot ${s.name} films ${s.film.kind}; a layer is a thing of a stage (film stage <ground>)` })
         const names = new Set((s.layers ?? []).flatMap((l) => (l.name ? [l.name] : [])))

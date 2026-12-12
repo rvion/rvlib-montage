@@ -15,7 +15,7 @@ const READ_H = 36
 const BLACK = 24
 
 /** the frame a take films for: a page's own viewport when its line gives one, else the cut's */
-export const takeFrame = (f: TakeFilm, size: readonly [number, number]): readonly [number, number] => ((f.kind === 'url' || f.kind === 'page') && f.viewport ? f.viewport : size)
+export const takeFrame = (f: TakeFilm, size: readonly [number, number]): readonly [number, number] => ((f.kind === 'url' || f.kind === 'page' || f.kind === 'cast') && f.viewport ? f.viewport : size)
 
 /** why the take at `file` cannot enter the cut, or null */
 export async function takeFault(file: string, f: TakeFilm, size: readonly [number, number], still: boolean): Promise<string | null> {
