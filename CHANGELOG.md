@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `film stage` and `layer` lines: a shot the engine draws itself, a paper or a picture for a ground, then labels on torn paper, ink stamps, bubbles, name badges, notes, rays, confetti, pictures and paper cut outs of a photo with its alpha, each with its place, its motion, `each` copies and `{TypeScript}` values over the time. A long animated film of cut outs is now one `.trailer` with no outside drawing program. Example: `examples/stage`.
+- `voice file <take> clean [from] [to]`: a recorded take made clean (a highpass, its silences trimmed or a part kept, its level matched to the made lines).
+
 - `montage.config.ts` at the repo root, typed with `defineMontage`: the brand and look, title styles, shared presets, voices (an ElevenLabs id, a designed or cloned comfy-ts voice with its own module folder), the project's own film kinds (a command or a function) and commands, the unit's hooks and the guard. The default host reads it, so a project needs no program to reach them; a host merges it over its own brand with `brandWithConfig`.
 - `rvlib-montage thumbnail [recipe]`: the start image or the end image from a frame of a shot preview, by a recipe (`plain`, `card`, `poster`, `logo`, `upright`, `endcard`, or the project's own under `thumbnails` in the config). The card and poster drawing moved here from shipkit, so a build needs nothing else to make its images. The README says why every video opens on its thumbnail.
 - `rvlib-montage init [name]`: a first film, its config and its start and end images, built offline in seconds by the next command.
