@@ -1,0 +1,56 @@
+{
+    "name": "rvlib-montage",
+    "version": "0.1.0",
+    "description": "A video from a text file: write shots, titles, cuts, music and a score in a .trailer, get an mp4 that films again only what an edit touched",
+    "license": "MIT",
+    "type": "module",
+    "rvt": {
+        "relativeImports": true
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/rvion/rvlib-montage.git"
+    },
+    "keywords": [
+        "video",
+        "trailer",
+        "montage",
+        "ffmpeg",
+        "dsl",
+        "titles",
+        "score",
+        "bun"
+    ],
+    "files": [
+        "src",
+        "!src/**/*.test.*",
+        "!src/**/*.temp.*",
+        "README.md",
+        "CHANGELOG.md",
+        "LICENSE"
+    ],
+    "bin": {
+        "rvlib-montage": "./src/cli.ts"
+    },
+    "exports": {
+        ".": "./src/index.ts",
+        "./src/*": "./src/*"
+    },
+    "scripts": {
+        "typecheck": "bun check",
+        "hub": "bun --watch node_modules/rvlib-shipkit/src/cli.ts serve",
+        "test:raw": "bun test"
+    },
+    "dependencies": {
+        "@napi-rs/canvas": "1.2.1",
+        "sharp": "^0.35.3"
+    },
+    "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "rvlib-shipkit": "^2.47.0",
+        "typescript": "^7.0.2"
+    },
+    "engines": {
+        "bun": ">=1.3"
+    }
+}

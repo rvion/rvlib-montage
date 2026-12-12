@@ -1,0 +1,110 @@
+#!/usr/bin/env bun
+// rvlib-montage: a `.trailer` text file → an mp4. One verb a call, every module loaded inside it
+import { existsSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+
+const HELP = `rvlib-montage: a video from a text file
+
+usage
+  rvlib-montage [file|folder] [--refilm [a,b]] [--final] [--variant <v>] [--draft [--strip]] [--mock] [--profile]
+  rvlib-montage check [file|folder] [--variant <v>]   parse, check, print the timeline (about 0.1 s)
+  rvlib-montage shot <name> [file|folder] [--refilm [a,b]]   one shot alone with its titles, and its nine frames
+  rvlib-montage section <name> [file|folder] [--final]   one section with its window of the sound
+  rvlib-montage score [file|folder]                   the score alone: wav, waveform png, General MIDI
+  rvlib-montage levels [file|folder]                  each section's mean and peak in the built mp4
+  rvlib-montage clip <from> [<to>] [file|folder] [--version v<n>] [--pad <s>]   a passage with its sound
+  rvlib-montage keep v<n> [file|folder]               keep the built cut as a version
+  rvlib-montage footage <shot,…> [file|folder]        the take file of each shot
+  rvlib-montage watch [file|folder] [--final]         build again after each save
+  rvlib-montage prune [--dry]                         trim the cache to what the cuts use
+  rvlib-montage sound voice "<line>" --out <file> [--eleven <id> | --clone <clip> | --design "<words>" | --take <file>]
+  rvlib-montage sound sfx "<prompt>" --out <file> [--seconds 2] [--hit]     a sound effect (comfy-ts)
+  rvlib-montage sound music "<prompt>" --out <file> [--engine stable-audio|ace-step] [--seconds 30]
+  rvlib-montage sound midi <file.mid> --out <file>    a MIDI file through FluidSynth
+  rvlib-montage sound measure <file>                  length, peak, loudness, onsets, a waveform png
+  rvlib-montage sound gm                              the General MIDI names a score takes
+  rvlib-montage sound credits                         the ElevenLabs characters left
+
+No file: the one .trailer under trailer/<name>/. A folder: its main.trailer. Outputs land in trailer/<name>/out/.
+The language: https://github.com/rvion/rvlib-montage#the-language
+`
+
+const VERBS = new Set(['check', 'shot', 'section', 'score', 'levels', 'clip', 'keep', 'footage', 'watch', 'prune', 'sound'])
+const VALUED = new Set(['--variant', '--version', '--pad', '--root', '--by', '--eleven', '--model', '--stability', '--similarity', '--speed', '--clone', '--transcript', '--design', '--design-line', '--design-seed', '--engine', '--language', '--comfy', '--seed', '--take', '--offset', '--mask', '--tweak', '--out', '--seconds'])
+
+/** the words and the flags of argv; `--refilm` takes a value only when the next word is no flag and names shots */
+export function parseArgs(argv: readonly string[]): { words: string[]; flags: Record<string, string | true> } {
+    const words: string[] = []
+    const flags: Record<string, string | true> = {}
+    for (let i = 0; i < argv.length; i++) {
+        const a = argv[i]!
+        if (!a.startsWith('--')) {
+            words.push(a)
+            continue
+        }
+        const eq = a.indexOf('=')
+        if (eq > 0) flags[a.slice(0, eq)] = a.slice(eq + 1)
+        else if (VALUED.has(a)) flags[a] = argv[++i] ?? ''
+        else if (a === '--refilm' && argv[i + 1] !== undefined && !argv[i + 1]!.startsWith('--') && !argv[i + 1]!.endsWith('.trailer') && !existsSync(argv[i + 1]!)) flags[a] = argv[++i]!
+        else flags[a] = true
+    }
+    return { words, flags }
+}
+
+/** the repo a cut lives in: the nearest folder up with a .git or a package.json */
+const rootOf = (cwd: string): string => {
+    for (let d = resolve(cwd); ; d = dirname(d)) {
+        if (existsSync(join(d, '.git')) || existsSync(join(d, 'package.json'))) return d
+        if (dirname(d) === d) return resolve(cwd)
+    }
+}
+
+async function main(argv: readonly string[]): Promise<number> {
+    const { words, flags } = parseArgs(argv)
+    if (flags['--help'] || words[0] === 'help') {
+        process.stdout.write(HELP)
+        return 0
+    }
+    const cwd = process.cwd()
+    const w = { root: typeof flags['--root'] === 'string' ? resolve(flags['--root']) : rootOf(cwd), cwd, say: (l: string) => void process.stdout.write(`${l}\n`) }
+    const v = await import('./verbs.ts')
+    const { Refused } = await import('./build.ts')
+    const str = (k: string): string | undefined => (typeof flags[k] === 'string' ? (flags[k] as string) : undefined)
+    const verb = words[0] !== undefined && VERBS.has(words[0]) ? words.shift()! : 'build'
+    const need = (what: string): string => words.shift() ?? (() => { throw new Refused(`${verb}: give the ${what}`) })()
+    try {
+        switch (verb) {
+            case 'check': return await v.checkVerb(w, { file: words[0], variant: str('--variant') })
+            case 'shot': return await v.shotVerb(w, { name: need('shot name'), file: words[0], refilm: flags['--refilm'] })
+            case 'section': return await v.sectionVerb(w, { name: need('section name'), file: words[0], final: flags['--final'] === true })
+            case 'score': return await v.scoreVerb(w, { file: words[0] })
+            case 'levels': return await v.levelsVerb(w, { file: words[0] })
+            case 'clip': return await v.clipVerb(w, { from: need('moment to start from'), rest: words, version: str('--version'), pad: str('--pad') })
+            case 'keep': return await v.keepVerb(w, { version: need('version (v<n>)'), file: words[0] })
+            case 'footage': return await v.footageVerb(w, { names: need('shot names (a,b)'), file: words[0] })
+            case 'watch': return await v.watchVerb(w, { file: words[0], final: flags['--final'] === true })
+            case 'prune': return await v.pruneVerb(w, { dry: flags['--dry'] === true })
+            case 'sound': {
+                const s = await import('./sound/verbs.ts')
+                const kind = need('sound verb (voice, sfx, music, midi, measure, gm, credits)')
+                const f = (k: string): string | undefined => str(`--${k}`)
+                if (kind === 'voice') await s.soundVoice(w, { text: need('line'), by: f('by'), eleven: f('eleven'), model: f('model'), stability: f('stability'), similarity: f('similarity'), speed: f('speed'), clone: f('clone'), transcript: f('transcript'), design: f('design'), designLine: f('design-line'), designSeed: f('design-seed'), engine: f('engine'), language: f('language'), comfy: f('comfy'), seed: f('seed'), take: f('take'), offset: f('offset'), mask: f('mask'), tweak: f('tweak'), out: f('out') })
+                else if (kind === 'sfx') await s.soundSfx(w, { prompt: need('prompt'), seconds: f('seconds'), seed: f('seed'), hit: flags['--hit'] === true, comfy: f('comfy'), out: f('out') })
+                else if (kind === 'music') await s.soundMusic(w, { prompt: need('prompt'), engine: f('engine'), seconds: f('seconds'), seed: f('seed'), comfy: f('comfy'), out: f('out') })
+                else if (kind === 'midi') await s.soundMidi(w, { file: need('.mid file'), out: f('out') })
+                else if (kind === 'measure') await s.soundMeasure(w, { file: need('file') })
+                else if (kind === 'gm') await s.soundGm(w)
+                else if (kind === 'credits') await s.soundCredits(w)
+                else throw new Refused(`sound ${kind}: one of voice, sfx, music, midi, measure, gm, credits`)
+                return 0
+            }
+            default:
+                return await v.buildVerb(w, { file: words[0], refilm: flags['--refilm'], final: flags['--final'] === true, variant: str('--variant'), draft: flags['--draft'] === true, strip: flags['--strip'] === true, mock: flags['--mock'] === true, profile: flags['--profile'] === true })
+        }
+    } catch (e) {
+        process.stderr.write(`FAIL: ${e instanceof Refused ? e.message : e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`)
+        return 1
+    }
+}
+
+if (import.meta.main) process.exit(await main(process.argv.slice(2)))

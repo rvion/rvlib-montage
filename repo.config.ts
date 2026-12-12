@@ -1,0 +1,17 @@
+import { defineRepo } from 'rvlib-shipkit/src/repo-config.ts'
+
+export default defineRepo({
+    identity: { colorLight: '#a51d4d', colorDark: '#e7749c' },
+    name: 'rvlib-montage',
+    speaksAs: 'rvion',
+    visibility: 'public',
+    venues: [],
+    defaults: { test: { inputs: ['tests', 'src', 'package.json', 'bunfig.toml'] } },
+    // staged paths that may never enter git: local state, big derived output
+    hooks: {
+        blockedPaths: ['.comfy-ts/hosts/', '.comfy-ts/cache/', '.comfy-ts/outputs/', '.montage/'],
+        leakAllow: [{ reason: 'comfy-ts is a public npm package the sound makers run, named in their flags, messages and the ignore lines of its folder', paths: ['src/sound/', 'src/cli.ts', 'tests/heard.test.ts', '.gitignore', 'repo.config.ts'], patterns: ['fp:d1cae170aa3a'] }],
+    },
+    // the package publishes to npm on the owner's click; the token is read at publish time, never written
+    release: { npm: true, npmTokenCommand: ['sk', 'secret', 'get', 'rv/npm/token'] },
+})

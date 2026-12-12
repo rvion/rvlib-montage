@@ -1,0 +1,41 @@
+# the README's example: a card, a moving test picture, a split, a score of its own
+trailer hello
+size 1280x720
+fps 30
+thumbnail hello-thumbnail.png
+endcard hello-endcard.png
+
+score tempo 110 reverb 2 0.25
+track sub sub volume 0.8
+track pad pad volume 0.7
+track lead pluck volume 0.6
+track kick kick
+drums k=kick h=hat
+code
+  const CH = 'Am7 | Fmaj7 | C | G'
+  const CH2 = `${CH} | ${CH}`
+  const LEAD = 'A4/2 C5/2 E5/2 G5/2 E5/2 C5/2 A4/4 | F4/2 A4/2 C5/2 E5/2 C5/4 A4/4 | E4/2 G4/2 C5/2 E5/2 G5/4 E5/4 | D5/2 B4/2 G4/2 B4/2 D5/8'
+
+section open 4bars
+  play pad voice(CH, 1, 64)
+  play kick rep('h - h - h - h - ', 8)
+  play lead mel(LEAD)
+shot hello 4bars
+  film card
+  title "rvlib-montage\na video from a text file" style logo
+  cut dip-black 0.4s
+
+section drop 8bars
+  play * ({ sub: bass(CH2, 'octave', 2), kick: rep('k - h - k - h - ', 16) })
+  play pad voice(CH2, 1, 64)
+  play lead mel(`${LEAD} | ${LEAD}`)
+shot bars 4bars
+  film run "ffmpeg -loglevel error -f lavfi -i testsrc2=s={w}x{h}:r={fps}:d={seconds} -pix_fmt yuv420p {out}"
+  title "Shots, *titles*, cuts" style line
+  cut fade 0.4s
+shot split 4bars
+  film split bars,rings
+  title "and music written beside them" style caption
+
+footage rings 4bars
+  film run "ffmpeg -loglevel error -f lavfi -i mandelbrot=s={w}x{h}:r={fps} -t {seconds} -pix_fmt yuv420p {out}"
