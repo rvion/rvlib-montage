@@ -1,6 +1,6 @@
 {
     "name": "rvlib-montage",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "A video from a text file: write shots, titles, cuts, music and a score in a .trailer, get an mp4 that films again only what an edit touched",
     "license": "MIT",
     "type": "module",

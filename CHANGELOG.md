@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - `sound <name> <file|"prompt">` in the header names a sound effect once for the cut: `sfx pop at 0.25s` plays it and the montage page says `pop`, never a path. A layer's jitter seed is drawn from its own words, no longer its line number, so a line added or removed above a stage draws it the same. A shot's preview is its cut's: `out/<cut>-shot-<name>.mp4` for a folder's second cut (`main` keeps `out/shot-<name>.mp4`), so two cuts of one folder never share one.
 - Shorter cuts, from the repetitions of real ones. `defaults <line> <words>` (cut, title, voice, sfx, film, shot) in the header or under a section: a word written on every line of a kind is written once, a line's own word wins. `sfx pop at 0.25s every 0.12s times 9`: a run of plays in one line. A shot line with no length takes the section it opens, or `defaults shot`. `film card #ffffff`: a flat card of one colour.
