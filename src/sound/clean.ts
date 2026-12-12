@@ -13,7 +13,7 @@ export const CLEAN_LUFS = -16
 export const CLEAN_HIGHPASS_HZ = 70
 /** a take starts this far under its loudest window, so a breath, a click or the room before the first word is cut and
  *  the word lands on its `at` (a made sound's 40 dB kept up to half a second of them) */
-export const CLEAN_ONSET_DB = 30
+export const CLEAN_ONSET_DB = 20
 /** the air kept before the first word */
 export const CLEAN_LEAD_S = 0.08
 
@@ -25,7 +25,7 @@ export function voiceStart(env: readonly number[], winS: number): number {
 }
 
 export async function cleanVoice(file: string, part: { from: number; to: number | null }, dir: string): Promise<string> {
-    const key = createHash('sha1').update(readFileSync(file)).update(JSON.stringify([2, part.from, part.to, CLEAN_LUFS, CLEAN_HIGHPASS_HZ])).digest('hex').slice(0, 16)
+    const key = createHash('sha1').update(readFileSync(file)).update(JSON.stringify([3, part.from, part.to, CLEAN_LUFS, CLEAN_HIGHPASS_HZ])).digest('hex').slice(0, 16)
     const out = join(dir, `clean-${key}.wav`)
     if (existsSync(out)) return out
     mkdirSync(dir, { recursive: true })
