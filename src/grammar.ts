@@ -1774,7 +1774,7 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                 }
                 case 'layer': {
                     try {
-                        ;(s.layers ??= []).push(layerLine(rest, n, (what, w) => time(what, w as Word | undefined)))
+                        ;(s.layers ??= []).push(layerLine(expandPresets(rest, n, presets), n, (what, w) => time(what, w as Word | undefined)))
                     } catch (e) {
                         if (e instanceof LayerError) bad(e.message)
                         throw e
