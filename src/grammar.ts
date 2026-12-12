@@ -1214,6 +1214,8 @@ export interface ParseOptions {
     variant?: string
     /** the .trailer file's stem: the commands an error prints name the cut's own files by it */
     stem?: string
+    /** the project's presets (montage.config.ts): `+<name>` reads them as a header `preset` of the file, which wins */
+    presets?: Readonly<Record<string, string>>
 }
 
 /** the music variants a file names, in order: its music lines' `variant <name>` words */
@@ -1285,6 +1287,13 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
     const lines = pre.lines
     const options = filmOptionLines(lines)
     const presets = new Map<string, Word[]>()
+    for (const [name, text] of Object.entries(o.presets ?? {})) {
+        const tk = tokens(text)
+        if ('error' in tk) errors.push({ line: 1, message: `preset ${name} of montage.config.ts: ${tk.error}` })
+        else presets.set(name, tk.words.map((w) => ({ ...w, line: 1 })))
+    }
+    /** the presets the file writes itself: one name once, over the project's */
+    const ownPresets = new Set<string>()
     /** the film slots that wait on a moment: resolved once the shots have landed, each plus its shot's `from` */
     const slots: { shot: Shot; film: { argv: string[] }; slot: Typed['times'][number] }[] = []
     /** a time as a declared word reads it, at the clock of its line; null when it is none */
@@ -1556,7 +1565,8 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                     }
                     case 'preset': {
                         const name = word('preset', rest[0], /^[a-z][a-z0-9-]*$/)
-                        if (presets.has(name)) bad(`preset ${name} is already a preset of this file`)
+                        if (ownPresets.has(name)) bad(`preset ${name} is already a preset of this file`)
+                        ownPresets.add(name)
                         const words = rest.slice(1)[0]?.text === '=' && !rest[1]!.quoted ? rest.slice(2) : rest.slice(1)
                         if (words.length === 0) bad(`preset ${name} wants film words: preset ${name} <word> <value> …`)
                         presets.set(name, words.map((w) => ({ ...w, line: n })))

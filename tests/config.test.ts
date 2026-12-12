@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'bun:test'
 import { brandWithConfig, configProblems, configRows, filmCommand, kindOf, rowArgs, type MontageConfig } from '../src/config.ts'
 import { presetOf } from '../src/sound/presets.ts'
+import { parseTrailer } from '../src/grammar.ts'
 
 const tour = { film: 'clip' as const, run: 'bun tour.ts {out} {seconds}' }
 
@@ -10,7 +11,7 @@ describe('the config', () => {
     test('a sane config has no problem; a wrong one says each, a good lookalike passes', () => {
         expect(configProblems({ styles: { hero: 'size 96' }, voice: 'narrator', voices: { narrator: { eleven: 'abc' } }, films: { 'app tour': tour } })).toEqual([])
         expect(configProblems({ colour: 1, voice: 'ghost', films: { Tour: { film: 'movie' } }, styles: { a: 1 } })).toEqual([
-            'unknown key colour (the keys: brand, styles, voice, voices, comfy, elevenKey, thumbnails, films, commands, trailer, guard)',
+            'unknown key colour (the keys: brand, styles, voice, voices, comfy, elevenKey, presets, thumbnails, films, commands, trailer, guard)',
             'styles.a is a title line\'s words, a string',
             'voice ghost is no voice of voices',
             "films.Tour: a kind's name is words of lowercase letters, digits and -",
@@ -48,5 +49,13 @@ describe('the config', () => {
         expect(filmCommand('bun tour.ts {out} {seconds} {w}x{h}@{fps}', take)).toBe("bun tour.ts '/o/a b.mp4' 4 1280x720@30 'it'\\''s'")
         expect(filmCommand('run {args} > {out}', take)).toBe("run 'it'\\''s' > '/o/a b.mp4'")
         expect(rowArgs(['app', 'home', '--out', 'f.png'])).toEqual({ words: ['app', 'home'], out: 'f.png', seconds: null })
+    })
+
+    test("the project's presets read as the file's own, a file's preset of the same name winning", () => {
+        const cut = (head: string): ReturnType<typeof parseTrailer> => parseTrailer(`trailer x\n${head}shot a 2s\n  film card\n  title "Hi" +claim\n`, { verbs: null, presets: { claim: 'size 74 place top' } })
+        expect(cut('').errors).toEqual([])
+        expect(cut('').trailer.shots[0]!.titles[0]!.fx).toEqual({ size: 74 })
+        expect(cut('preset claim size 50\n').trailer.shots[0]!.titles[0]!.fx).toEqual({ size: 50 })
+        expect(parseTrailer('trailer x\nshot a 2s\n  film card\n', { verbs: null, presets: { bad: '"open' } }).errors[0]!.message).toContain('preset bad of montage.config.ts')
     })
 })

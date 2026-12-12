@@ -114,6 +114,7 @@ export default defineMontage({
 |---|---|
 | `brand` | the name, palette and `look` every cut wears: the card's ground, title colours, face, logo, a short's lockup |
 | `styles` | title styles by name: `title "…" style hero` |
+| `presets` | presets every cut reads, `+<name>` on a film or title line (`presets: { claim: 'size 74 place top in rise' }`); a cut's own `preset` of the same name wins |
 | `voice`, `voices` | the voice every `voice "<line>"` reads, and the others for `voice "<line>" by <name>`: an ElevenLabs id (`eleven`, with `stability`, `similarity`, `speed`, `model`), a clip comfy-ts clones (`clone`), a voice comfy-ts designs (`design`, `line`, `seed`, `comfy`), or your own takes (`record`). A line is made once and kept by its words and its voice |
 | `comfy`, `elevenKey` | the comfy-ts module folder the free generators run; the argv that prints the ElevenLabs key (`ELEVENLABS_API_KEY` wins) |
 | `films` | shot kinds of the project: `film app tour <words>` runs the command (marks `{out}` `{seconds}` `{w}` `{h}` `{fps}` `{args}`) or the function, which writes `out`. `words` types each word at its line; `version` films every take of the kind again |

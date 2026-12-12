@@ -69,6 +69,9 @@ export interface MontageConfig {
     comfy?: string
     /** argv that prints the ElevenLabs key (ELEVENLABS_API_KEY wins); never the key itself */
     elevenKey?: string[]
+    /** presets every cut of the project reads: `+<name>` on a film or title line, as a header `preset` would; a cut's
+     *  own `preset` of the same name wins */
+    presets?: Record<string, string>
     /** thumbnail recipes by name, each over a built-in (`from`): `rvlib-montage thumbnail <name>`; `default` the one a
      *  bare `rvlib-montage thumbnail` makes (thumbnail/recipe.ts) */
     thumbnails?: Record<string, ThumbnailRecipe>
@@ -91,7 +94,7 @@ export function configProblems(c: unknown): string[] {
     if (typeof c !== 'object' || c === null) return ['the default export is no object: export default defineMontage({ ... })']
     const o = c as Record<string, unknown>
     const out: string[] = []
-    const known = new Set(['brand', 'styles', 'voice', 'voices', 'comfy', 'elevenKey', 'thumbnails', 'films', 'commands', 'trailer', 'guard'])
+    const known = new Set(['brand', 'styles', 'voice', 'voices', 'comfy', 'elevenKey', 'presets', 'thumbnails', 'films', 'commands', 'trailer', 'guard'])
     for (const k of Object.keys(o)) if (!known.has(k)) out.push(`unknown key ${k} (the keys: ${[...known].join(', ')})`)
     const rec = (k: string): Record<string, unknown> | null => {
         const v = o[k]
@@ -120,6 +123,10 @@ export function configProblems(c: unknown): string[] {
         if (!NAME.test(k)) out.push(`commands.${k}: a command name is lowercase letters, digits and -`)
         const cmd = c2 as Partial<ProjectCommand> | null
         if (typeof cmd?.run !== 'string' && typeof cmd?.run !== 'function') out.push(`commands.${k}.run is a command or a function`)
+    }
+    for (const [k, v] of Object.entries(rec('presets') ?? {})) {
+        if (!NAME.test(k)) out.push(`presets.${k}: a preset name is lowercase letters, digits and -`)
+        if (typeof v !== 'string' || v.trim() === '') out.push(`presets.${k} is the words it stands for, a string`)
     }
     for (const [k, r] of Object.entries(rec('thumbnails') ?? {})) {
         const t = r as Partial<ThumbnailRecipe> | null

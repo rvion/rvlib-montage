@@ -19,6 +19,7 @@ import { projectCli, readVocab } from './vocab.ts'
 import { versionOf } from './versions.ts'
 import { timed } from './profile.ts'
 import { host } from './host.ts'
+import { loadConfig } from './config.ts'
 import { thumbnailOfVideo } from './covers.ts'
 import type { Draft } from './draft.ts'
 
@@ -107,7 +108,8 @@ export async function load(file: string, root: string, o: { text?: string; dir?:
     let verbs: FilmVerb[] | null = null
     const errors: TrailerError[] = []
     const unit = await host().loadUnit(root)
-    const variant = { ...(o.variant !== undefined ? { variant: o.variant } : {}), ...(unit?.page ? { pageWords: unit.page.words } : {}) }
+    const presets = loadConfig(root)?.presets
+    const variant = { ...(o.variant !== undefined ? { variant: o.variant } : {}), ...(unit?.page ? { pageWords: unit.page.words } : {}), ...(presets ? { presets } : {}) }
     const stem = basename(file).replace(/\.trailer$/, '')
     let parsed = parseTrailer(text, { verbs: null, stem, ...variant })
     // the project CLI is asked only when a film line does not read as a core film
