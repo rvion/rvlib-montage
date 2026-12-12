@@ -82,6 +82,7 @@ bun add rvlib-montage               # the engine, in a program
 | `rvlib-montage prune [--dry]` | trim the cache to what the cuts use |
 | `rvlib-montage sound voice\|sfx\|music\|midi\|measure\|gm\|credits` | the sound makers a cut's sound words run |
 | `rvlib-montage init [name]` | a first film, `trailer/<name>/main.trailer` (default `hello`), a `montage.config.ts` when the repo has none, and its start and end images: `rvlib-montage trailer/<name>` builds it in seconds, offline |
+| `rvlib-montage cast <script.json> [--out <file.cast>]` | a terminal session recorded for real from a script and kept as an asciicast, for `film cast` (Envelopes and terminals) |
 | `rvlib-montage thumbnail [recipe] [file]` | the start image (or end image) from a frame of a shot preview, by a recipe; `thumbnail list` names them (below, Thumbnails) |
 
 No file: the one `.trailer` under `trailer/<name>/`. A folder: its `main.trailer`. Outputs land in `out/` beside the file, with a `.gitignore` of their own. The cache lives in `.montage/cache/` of the repo.
