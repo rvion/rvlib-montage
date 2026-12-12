@@ -33,8 +33,8 @@ describe('the config', () => {
     })
 
     test('a voice of the config makes `voice "<line>" by <name>` one native line, its own comfy folder in its words', () => {
-        const b = brandWithConfig({ voice: 'narrator', voices: { narrator: { design: 'warm', line: 'Hi.', seed: 7, comfy: 'rvion' }, liam: { eleven: 'TX3', stability: 0.5 } } }, null, '/r')!
-        expect(presetOf({ kind: 'voice', text: 'Hello.' }, b.trailer).cmd).toBe("rvlib-montage sound voice 'Hello.' --design 'warm' --design-line 'Hi.' --design-seed 7 --comfy 'rvion' --seed 1 --out {out}")
+        const b = brandWithConfig({ voice: 'narrator', voices: { narrator: { design: 'warm', line: 'Hi.', seed: 7, comfy: 'my-modules' }, liam: { eleven: 'TX3', stability: 0.5 } } }, null, '/r')!
+        expect(presetOf({ kind: 'voice', text: 'Hello.' }, b.trailer).cmd).toBe("rvlib-montage sound voice 'Hello.' --design 'warm' --design-line 'Hi.' --design-seed 7 --comfy 'my-modules' --seed 1 --out {out}")
         expect(presetOf({ kind: 'voice', text: 'Hello.', by: 'liam' }, b.trailer).cmd).toBe("rvlib-montage sound voice 'Hello.' --eleven 'TX3' --model 'eleven_v3' --stability 0.5 --seed 1 --out {out}")
     })
 
