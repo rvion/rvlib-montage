@@ -1,0 +1,3 @@
+#!/bin/sh
+# the command as an install puts it on the PATH, for the terminal this example records
+exec bun "$(dirname "$0")/../../../../src/cli.ts" "$@"

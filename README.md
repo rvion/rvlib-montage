@@ -1,69 +1,114 @@
-# rvlib-montage
+<p align="center">
+  <img src="docs/readme/banner.svg" alt="rvlib-montage: a video from a text file" width="100%" />
+</p>
 
-**A video from a text file.** Write the shots, titles, cuts and music of a video in a `.trailer` file; `rvlib-montage` films each shot once, draws the titles, composes the score, mixes and stitches an mp4. Edit one line and only what that line touches is made again.
+<p align="center">
+  Write a video as text: its shots, titles, cuts and music in one <code>.trailer</code> file.<br/>
+  One command films each shot, draws the titles, mixes the sound and writes the mp4.
+</p>
 
-![the example below, rendered](docs/hello.gif)
+<p align="center">
+  <img src="docs/readme/tour.gif" alt="the tour example: a title card, a terminal typing a .trailer, a drawn paper shot, a page in a browser, a phone" width="560" />
+</p>
+
+<p align="center">
+  <a href="#start">Start</a> · <a href="#what-it-can-do">What it can do</a> · <a href="#the-commands">Commands</a> · <a href="#project-config">Config</a> · <a href="#the-language">The language</a> · <a href="#embedding-it">Embedding it</a>
+</p>
+
+Every frame of this GIF comes from one text file, [`examples/tour/main.trailer`](examples/tour/main.trailer), and one command, `rvlib-montage examples/tour`. There is no editor and no timeline to drag. You change a line and build again, and only what that line touches is made again: the rest comes from the cache.
+
+## The smallest film
+
+[`examples/tour/terminal/hi.trailer`](examples/tour/terminal/hi.trailer), the file the terminal of the GIF types:
 
 ```
-trailer hello
-size 1280x720
-fps 30
-thumbnail hello-thumbnail.png
-endcard hello-endcard.png
+trailer hi
+thumbnail hi-thumbnail.jpg
+endcard none
 
-score tempo 110 reverb 2 0.25
-track sub sub volume 0.8
-track pad pad volume 0.7
-track lead pluck volume 0.6
-track kick kick
-drums k=kick h=hat
-code
-  const CH = 'Am7 | Fmaj7 | C | G'
-  const CH2 = `${CH} | ${CH}`
-  const LEAD = 'A4/2 C5/2 E5/2 G5/2 E5/2 C5/2 A4/4 | F4/2 A4/2 C5/2 E5/2 C5/4 A4/4 | E4/2 G4/2 C5/2 E5/2 G5/4 E5/4 | D5/2 B4/2 G4/2 B4/2 D5/8'
+shot hello 3s
+  film stage paper #fad28c
+  title "Hello, *world*"
 
-section open 4bars
-  play pad voice(CH, 1, 64)
-  play kick rep('h - h - h - h - ', 8)
-  play lead mel(LEAD)
-shot hello 4bars
+shot bye 2s
   film card
-  title "rvlib-montage\na video from a text file" style logo
-  cut dip-black 0.4s
-
-section drop 8bars
-  play * ({ sub: bass(CH2, 'octave', 2), kick: rep('k - h - k - h - ', 16) })
-  play pad voice(CH2, 1, 64)
-  play lead mel(`${LEAD} | ${LEAD}`)
-shot bars 4bars
-  film run "ffmpeg -loglevel error -f lavfi -i testsrc2=s={w}x{h}:r={fps}:d={seconds} -pix_fmt yuv420p {out}"
-  title "Shots, *titles*, cuts" style line
-  cut fade 0.4s
-shot split 4bars
-  film split bars,rings
-  title "and music written beside them" style caption
-
-footage rings 4bars
-  film run "ffmpeg -loglevel error -f lavfi -i mandelbrot=s={w}x{h}:r={fps} -t {seconds} -pix_fmt yuv420p {out}"
+  title "made from *text*" style logo
 ```
 
 ```sh
-rvlib-montage init                  # → trailer/hello/main.trailer, montage.config.ts, the start and end images
-rvlib-montage trailer/hello         # → trailer/hello/out/hello.mp4, hello.strip.png, hello.montage.md
+rvlib-montage check hi.trailer      # every error at its line, and the timeline, in about 0.01 s
+rvlib-montage hi.trailer            # → out/hi.mp4, out/hi.strip.png, out/hi.montage.md
 ```
 
-Every build also writes a strip, the middle frame of every shot on one picture, to read a cut at a glance:
+Each build also writes a strip, the middle frame of each shot on one picture, so you can read a cut at a glance:
 
-![the strip of the example](docs/hello-strip.png)
+![the strip of the tour example](docs/readme/strip.webp)
 
-## Install
+## What it can do
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/readme/stage.webp" alt="a paper cut out of a person with a name badge, a speech bubble, a DONE stamp and confetti, on rays" /><br/>
+<b>Draw a shot.</b> <code>film stage</code> puts paper cut outs, labels, stamps, bubbles, badges, notes, rays and confetti on a ground, each with its place and its motion. A value can be a <code>{TypeScript}</code> expression over the time. <a href="#the-stage">The stage</a>
+</td>
+<td width="50%" valign="top">
+<img src="docs/readme/terminal.webp" alt="a terminal window: cat of a .trailer, then rvlib-montage check prints the timeline" /><br/>
+<b>Film a terminal.</b> <code>film cast</code> replays an asciicast, or records a script for real in a pty each time the take films, typed with a human rhythm. <code>rvlib-montage cast</code> keeps a recording as a file. <a href="#envelopes-and-terminals">Terminals</a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/readme/browser.webp" alt="a paper page about pricing, in a browser window with its address bar" /><br/>
+<b>Wrap a shot.</b> <code>wrap browser</code>, <code>wrap window</code> and <code>wrap phone</code> show any shot in a Chrome like window, a desktop window or a phone. <code>film url</code> films a web page with the machine's Chrome. <a href="#envelopes-and-terminals">Envelopes</a>
+</td>
+<td width="50%" valign="top">
+<img src="docs/readme/phone.webp" alt="the same paper look in a phone, a name badge and a speech bubble" /><br/>
+<b>Titles and cuts.</b> Six title styles, twelve moves, 64 cuts from a plain fade to a whip pan, a glitch or a light leak, each shown frame by frame in <a href="#cuts">Cuts</a> and <a href="#titles">Titles</a>. <code>*word*</code> takes the accent colour.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/readme/thumbnail.webp" alt="a start image: the words Ada says hello beside a tilted frame of the paper shot" /><br/>
+<b>The start image.</b> A feed shows a video's first frame, so each build opens on its thumbnail. <code>rvlib-montage thumbnail card</code> draws one from a frame of a shot; a project keeps its own recipes, so its videos look like one family. <a href="#thumbnails-the-first-frame-and-the-last">Thumbnails</a>
+</td>
+<td width="50%" valign="top">
+
+```
+voice "Every story starts somewhere."
+music assets/theme.mp3 fade-in 0.5s
+sfx assets/hit.wav at 1.2s
+
+score tempo 110 reverb 2 0.25
+track lead pluck volume 0.6
+section open 4bars
+  play lead mel('A4/2 C5/2 E5/2 G5/2')
+```
+
+<b>Voices and music.</b> A line read by an ElevenLabs voice or one that <a href="https://www.npmjs.com/package/comfy-ts">comfy-ts</a> designs, a recorded take made clean, music from a file or a prompt, or a score written in TypeScript beside the shots. The mix ducks the music under each voice. <a href="#the-score">The score</a>
+</td>
+</tr>
+</table>
+
+And more: grids and slanted splits of several takes, upright shorts with their own lockup and end card, versions you keep and compare, a project's own shot kinds and commands in [`montage.config.ts`](#project-config), and a cache keyed on each take's line and the git tree it shows, so a take films again only when it must.
+
+## Start
 
 You need [Bun](https://bun.sh) 1.3 or later and `ffmpeg` on the PATH.
 
 ```sh
-bun add -g rvlib-montage            # the command, anywhere
-bun add rvlib-montage               # the engine, in a program
+bunx rvlib-montage init             # → trailer/hello/main.trailer, montage.config.ts, its start and end images
+bunx rvlib-montage trailer/hello    # → trailer/hello/out/hello.mp4, in a few seconds, offline
 ```
+
+`npx rvlib-montage …` works the same when Bun is installed. To keep the command, or to use the engine in a program:
+
+```sh
+bun add -g rvlib-montage            # the command, anywhere
+bun add rvlib-montage               # the engine, in a program (Embedding it, below)
+```
+
+The examples of this repository build from a clone: `bun src/cli.ts examples/tour`, `examples/stage`, `examples/envelopes`, and `examples/hello`, whose music is a score written in the file.
 
 ## The commands
 
@@ -722,6 +767,14 @@ A repo plugs its own words in with one unit, `trailer({ sound, stamp, check, tak
 | `voice` | the voice every `voice "<line>"` reads: `{ eleven }`, `{ clone }`, `{ design }` or `{ record }` |
 | `voices` | more voices by name, for `voice "<line>" by <name>` |
 <!-- /embedding -->
+
+## Links
+
+- [npm](https://www.npmjs.com/package/rvlib-montage): the package
+- [CHANGELOG.md](CHANGELOG.md): what each version adds
+- [examples/](examples/): the tour, the stage, the envelopes and the score, each a `.trailer` that builds from a clone
+- [comfy-ts](https://www.npmjs.com/package/comfy-ts): the sounds and voices a prompt makes on a GPU box
+- [Issues](https://github.com/rvion/rvlib-montage/issues): a bug, a word you miss
 
 ## License
 

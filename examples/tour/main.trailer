@@ -1,0 +1,53 @@
+# the tour: the README's moving picture, every shot drawn or recorded here, no host and no network
+trailer tour
+size 1280x720
+fps 30
+thumbnail main-thumbnail.jpg
+endcard none
+
+preset tag style caption in rise 0.3s
+
+shot open 2.6s
+  film card
+  title "rvlib-montage\na video from a text file" style logo in rise 0.4s
+  cut dip-black 0.4s
+
+# terminal/write.cast is terminal/write.json's recording: rvlib-montage cast terminal/write.json --out terminal/write.cast
+shot write 6s
+  film cast terminal/write.cast speed 1.3 idle 0.4s
+  wrap window title "my-project"
+  cut whip-left
+
+shot stage 4s
+  film stage paper #fad28c rate 12
+  layer rays color #ffe6b4
+  layer cutout ../stage/figure.svg bust name hero pos 640,720 anchor 0.5,1 scale 0.9 in rise 0.4s boil 1.4 hop 0.42,{t > 2.2 ? 16 : 0}
+  layer badge "Ada" on hero pos -40,-110 scale 1.4 rot -6 in pop 0.3s at 0.4s
+  layer bubble "Hello!" tail right pos 330,400 anchor 0.5,1 in pop 0.3s at 0.9s boil 2
+  layer stamp "DONE" ink #288c46 pos 1000,380 rot -10 in slam 0.14s at 2.2s
+  layer confetti fall 300 count 70 at 2.2s
+  title "shots the engine *draws*" +tag place top
+  cut slide-left
+
+shot site 3s
+  film stage paper #f6f1e7
+  layer label "Pricing" size 64 pos 640,220
+  layer note "Free for ever" pos 420,430 rot -4 in pop 0.3s at 0.3s
+  layer stamp "SHIPPED" pos 860,440 rot 8 in slam 0.14s at 1s
+  wrap browser url "example.com/pricing"
+  title "in a *browser*" +tag
+  cut cover-up
+
+shot mobile 3s
+  film stage paper #fad28c
+  layer badge "Ada" pos 640,300 in pop 0.3s
+  layer bubble "Hello!" pos 640,520 in rise 0.4s at 0.5s
+  wrap phone on #23283d
+  title "or a *phone*" +tag
+  cut dip-black 0.4s
+
+shot end 2.4s
+  film card
+  title "rvlib-montage" style logo in rise 0.4s
+  title "bun add -g rvlib-montage" style line in rise 0.4s at 0.3s
+  cut fade 0.4s

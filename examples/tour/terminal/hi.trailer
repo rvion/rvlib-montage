@@ -1,0 +1,11 @@
+trailer hi
+thumbnail hi-thumbnail.jpg
+endcard none
+
+shot hello 3s
+  film stage paper #fad28c
+  title "Hello, *world*"
+
+shot bye 2s
+  film card
+  title "made from *text*" style logo

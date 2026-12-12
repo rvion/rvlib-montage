@@ -1,0 +1,15 @@
+{
+  "cols": 72,
+  "rows": 19,
+  "cmd": ["bash", "--norc", "--noprofile", "-i"],
+  "env": { "PS1": "\\[\\e[38;5;111m\\]my-project\\[\\e[0m\\] \\$ ", "PATH": "bin:$PATH", "BASH_SILENCE_DEPRECATION_WARNING": "1" },
+  "kill": true,
+  "drain": 0.4,
+  "steps": [
+    { "wait": "\\$ $", "pause": 0.5, "type": "cat hi.trailer", "cps": 24 },
+    { "pause": 0.25, "type": "\r" },
+    { "wait": "\\$ $", "pause": 0.6, "type": "rvlib-montage check hi.trailer", "cps": 24 },
+    { "pause": 0.25, "type": "\r" },
+    { "wait": "ok: checked", "end": 1.5 }
+  ]
+}
