@@ -3,7 +3,7 @@
 import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import type { SoundRequest, TrailerCheckInput, TrailerUnit } from './adapter.ts'
-import { type FilmVerb, type Film, gridCells, namedStyles, parseTrailer, placeOf, resolveStyles, COVER_FRAMES, THUMBNAIL_FORM, thumbnailHint, endcardHint, upright, ENDCARD_FORM, type Title, type SoundGen, type SoundRun, SCORE, SCORE_LEAD, type Shot, starts, total, cutsTake, type Trailer, type TrailerError, musicCues, NO_MUSIC } from './grammar.ts'
+import { type FilmVerb, type Film, gridCells, namedStyles, parseTrailer, placeOf, resolveStyles, COVER_FRAMES, THUMBNAIL_FORM, thumbnailHint, endcardHint, upright, ENDCARD_FORM, type Title, type SoundGen, type SoundRun, SCORE, SCORE_LEAD, type Shot, starts, total, cutsTake, type Trailer, type TrailerError, musicCues, NO_MUSIC, type Voice } from './grammar.ts'
 import { filmLineOf, type Recipe, takesOf, trailerCache } from './footage.ts'
 import { layerFiles } from './layer.ts'
 import type { BrandLike, TrailerLook } from './look.ts'
@@ -666,10 +666,109 @@ export async function soundsOf(l: Loaded, shots: readonly Shot[], say: Say, take
         return { file, seconds: await durationOf(file) }
     }))))
     const voices = await Promise.all(shots.map((s) => Promise.all(s.voices.map(async (v) => {
-        const file = v.file ? (v.clean ? await (await import('./sound/clean.ts')).cleanVoice(fileOf(v.file, l)!, v.clean, join(trailerCache(l.root, 'sound'), 'clean')) : fileOf(v.file, l)!) : await resolve(ask('voice', v.text ?? 'run', v))
+        const file = await voiceFile(l, v, say, takes)
         return { file, seconds: await durationOf(file) }
     }))))
     return { music, sfx, voices }
+}
+
+/** each `layer cutout <photo> lift` of a stage made to read its lifted png (cutout.ts), made on the GPU box when it
+ *  is not kept yet; its path the kept file, whose name holds the photo's key */
+async function liftCutouts(l: Loaded, s: Shot, say: Say): Promise<void> {
+    const lifts = (s.layers ?? []).filter((x) => x.thing.kind === 'cutout' && x.thing.lift && typeof x.thing.path === 'string')
+    if (lifts.length === 0) return
+    const { liftPhoto } = await import('./cutout.ts')
+    const { brandSound } = await import('./sound/index.ts')
+    const comfy = (await brandSound(l.root))?.comfy
+    for (const x of lifts) {
+        const th = x.thing as Extract<typeof x.thing, { kind: 'cutout' }>
+        const photo = fileOf(th.path as string, l) ?? refuse(`${relative(l.root, l.file)}:${x.line}: layer cutout ${th.path as string}: not there`)
+        th.path = await liftPhoto({ photo, subject: th.lift!.subject, comfy, dir: join(trailerCache(l.root, 'footage'), 'lifted'), say })
+        delete th.lift
+    }
+}
+
+/** the file a voice line plays: its recorded file (made clean when it says so), else the line made */
+async function voiceFile(l: Loaded, v: Voice, say: Say, takes?: boolean): Promise<string> {
+    if (!v.file) return soundFile(l, soundRequest('voice', v.text ?? 'run', v, l.dir), say, takes)
+    const file = fileOf(v.file, l) ?? refuse(`${relative(l.root, l.file)}:${v.line}: no ${v.file}`)
+    return v.clean ? (await import('./sound/clean.ts')).cleanVoice(file, v.clean, join(trailerCache(l.root, 'sound'), 'clean')) : file
+}
+
+/** where heard words are kept, by the sound's content */
+const wordsCache = (root: string): string => join(trailerCache(root, 'sound'), 'words')
+
+/**
+ * every beat on words a voice says placed (`at "<words>"`, `said("<words>")`): each shot that has one hears its voices,
+ * made first when the cache lacks them, each heard once and kept by its content. `make: false` (a mock) places what is
+ * heard already and reads 0 for the rest, said in one line
+ */
+export async function placeBeatsIn(l: Loaded, say: Say, make = true): Promise<void> {
+    const shots = [...l.t.shots, ...l.t.footage].filter((s) => s.beats?.length)
+    if (shots.length === 0) return
+    const w = await import('./sound/word-times.ts')
+    const hear = w.hearing.of(async () => {
+        const { elevenKey, ELEVEN_SECRET } = await import('./sound/eleven.ts')
+        const argv = (await host().loadBrand(l.root).then((b) => (typeof b === 'string' ? undefined : b?.trailer)))?.elevenKey
+        const k = process.env.ELEVENLABS_API_KEY?.trim() || (argv?.length ? elevenKey(argv) : await host().secret(ELEVEN_SECRET))
+        return k || refuse('a beat on a spoken word hears its voice with ElevenLabs Scribe: set ELEVENLABS_API_KEY, or name the argv that prints it as elevenKey in montage.config.ts')
+    })
+    const errors: string[] = []
+    let waiting = 0
+    for (const s of shots) {
+        const heard = await Promise.all(
+            s.voices.map(async (v) => {
+                if (make) return w.wordsOf(await voiceFile(l, v, say), wordsCache(l.root), hear)
+                const f = await keptVoiceFile(l, v)
+                return f ? w.keptWords(f, wordsCache(l.root)) : null
+            }),
+        )
+        const r = w.placeBeats(s, heard)
+        errors.push(...r.errors.map((e) => `${relative(l.root, l.file)}:${e.line}: ${e.message}`))
+        waiting += r.waiting
+        if (!make) w.silenceBeats(s)
+    }
+    if (errors.length > 0) throw new Refused(errors.join('\n'))
+    if (waiting > 0) say(`  WARN ${waiting} beat(s) on spoken words wait for voices not made yet: they read 0 in this ${make ? 'build' : 'mock'}`)
+}
+
+/** the file a voice plays when it is already on disk, with no making: a recorded file (its clean take once made), a
+ *  made line's kept answer; null when it is not there yet */
+async function keptVoiceFile(l: Loaded, v: Voice): Promise<string | null> {
+    if (v.file) {
+        const f = fileOf(v.file, l)
+        if (!f || !v.clean) return f
+        const out = (await import('./sound/clean.ts')).cleanFile(f, v.clean, join(trailerCache(l.root, 'sound'), 'clean'))
+        return existsSync(out) ? out : null
+    }
+    // a line the repo's unit makes is known only once it answers
+    if (v.text !== undefined && l.unit?.sound?.voice) return null
+    try {
+        const [{ runOf, brandSound }, { runSpec }] = await Promise.all([import('./sound/index.ts'), import('./sound/run.ts')])
+        const req = soundRequest('voice', v.text ?? 'run', v, l.dir)
+        const file = runSpec(runOf(l.root, req, req.run ? undefined : await brandSound(l.root)), { root: l.root, dir: req.dir }).file
+        return existsSync(file) ? file : null
+    } catch {
+        return null
+    }
+}
+
+/** the beats each shot places on spoken words, and how many are heard already: the check's lines */
+export async function beatLines(l: Loaded): Promise<string[]> {
+    const shots = l.t.shots.filter((s) => s.beats?.length)
+    if (shots.length === 0) return []
+    const w = await import('./sound/word-times.ts')
+    return Promise.all(shots.map(async (s) => {
+        const heard = await Promise.all(s.voices.map(async (v) => {
+            const f = await keptVoiceFile(l, v)
+            return f ? w.keptWords(f, wordsCache(l.root)) : null
+        }))
+        const copy = structuredClone(s)
+        const r = w.placeBeats(copy, heard)
+        const n = s.beats!.length
+        if (r.errors.length) return `WARN shot ${s.name}: ${r.errors.map((e) => `line ${e.line}: ${e.message}`).join('; ')}`
+        return r.waiting === 0 ? `shot ${s.name}: ${n} beat(s) on spoken words, placed from the words heard` : `shot ${s.name}: ${n} beat(s) on spoken words, ${r.waiting} placed once the build hears its voices`
+    }))
 }
 
 /** everything the stitch reads but its output: sources, titles, sounds (`sounds` when the caller started them), the look */
@@ -725,9 +824,10 @@ async function stitchInput(l: Loaded, takes: readonly Take[], shots: readonly Sh
             const k = f.grow ? GROW_RES : 1
             return { grid: cells, pop: f.pop, ...(f.grow ? { grow: f.grow } : {}), mask: await gridMask(pieces, cells.length, [l.t.size[0] * k, l.t.size[1] * k], look) }
         }
-        if (f.kind === 'card') return { image: cardPng(titles, l.t.size, look) }
+        if (f.kind === 'card') return { image: cardPng(titles, l.t.size, f.color ? { ...look, ground: [f.color, f.color] } : look) }
         if (f.kind === 'stage') {
             const { stageVideo } = await import('./stage.ts')
+            await liftCutouts(l, s, say)
             const v = await timed('stage', () => stageVideo({ root: l.root, cache: trailerCache(l.root, 'footage'), t: l.t, shot: s, fileOf: (p) => fileOf(p, l), card: look.ground[0], say }))
             return { footage: v.file, seconds: s.length }
         }
@@ -860,6 +960,8 @@ export async function build(l0: Loaded, o: BuildOptions): Promise<string> {
 
 async function buildCut(l0: Loaded, o: BuildOptions): Promise<string> {
     const t0 = performance.now()
+    // the beats on spoken words first: titles, stages and the mix read their times
+    await timed('beats', () => placeBeatsIn(l0, o.say, !o.mock))
     // a mock makes no sound: the voice lines and effects that are no file are left out of this build, and said
     const quiet = o.mock ? (await import('./mock.ts')).mockSounds(l0.t, isFileWord) : null
     const l: Loaded = quiet ? { ...l0, t: quiet.t } : l0
@@ -953,6 +1055,7 @@ async function renderSection(l: Loaded, name: string, o: BuildOptions): Promise<
     const missing = ffmpegMissing()
     if (missing) throw new Refused(missing)
     const p = pieces(l.t).find((x) => x.name === name) ?? refuse(`no section ${name} in ${relative(o.cwd, l.file)}: ${pieces(l.t).map((x) => x.name).join(', ')}`)
+    await placeBeatsIn(l, o.say)
     const drawn = withCells(l, l.t.shots.slice(p.chain, p.end).map((s) => s.name))
     const takes = await filmAll(l, await worldOf(l), null, o.say, drawn)
     const input = await stitchInput(l, takes, l.t.shots, false, o.say, undefined, drawn)
@@ -1005,6 +1108,8 @@ export async function previewShot(l: Loaded, name: string, o: BuildOptions): Pro
     const [{ trailerCache }, { stitch }, { sheetOf, ffmpegMissing }] = await Promise.all([import('./footage.ts'), import('./stitch.ts'), import('./ffmpeg.ts')])
     const missing = ffmpegMissing()
     if (missing) throw new Refused(missing)
+    // its titles and its stage read the beats on its spoken words, though the preview plays no sound
+    await placeBeatsIn({ ...l, t: { ...l.t, shots: [s], footage: [] } }, o.say)
     const one: Trailer = { ...l.t, name: `${l.t.name}-shot-${name}`, music: null, fadeIn: 0, shots: [{ ...s, cut: { line: s.line, kind: 'hard', seconds: 0 }, sfx: [], voices: [], music: null }] }
     const takes = await filmAll(l, await worldOf(l), o.refilm, o.say, withCells(l, [name]))
     const input = await stitchInput(l, takes, one.shots, true)

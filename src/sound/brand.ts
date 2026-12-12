@@ -37,6 +37,19 @@ export interface TrailerSoundInput {
     voice?: TrailerVoice
     /** more voices, by name, for `voice "<line>" by <name>` */
     voices?: Record<string, TrailerVoice>
+    /** sound effects by name, for `sfx <name>`: over the built-in library's of the same name */
+    sounds?: Record<string, SoundDef>
+}
+
+/** a sound effect a project names once: a file (repo relative), a prompt made on the GPU box, or a built-in sound of
+ *  the library with its pitch moved (library.ts) */
+export type SoundDef = string | { file: string } | { prompt: string; seconds?: number; hit?: boolean; seed?: number } | { synth: string; pitch?: number; seed?: number }
+
+/** what `sfx <name>` plays: the project's sound of that name, else the built-in one; null when neither has it */
+export function namedSound(id: string, brand: TrailerSoundInput | undefined, builtIn: readonly string[]): Exclude<SoundDef, string> | null {
+    const own = brand?.sounds?.[id]
+    if (own !== undefined) return typeof own === 'string' ? { file: own } : own
+    return builtIn.includes(id) ? { synth: id } : null
 }
 
 /** a repo with no voice: the house narrator, designed by comfy-ts */

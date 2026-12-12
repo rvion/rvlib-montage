@@ -3,7 +3,8 @@
 // typecheck until it has its line here. tests/language-doc.test.ts holds the rest (a line, an option word, a helper or
 // an example the parser refuses), and the README's language part is written from it: bun scripts/language.ts
 import type { TrailerDef } from './adapter.ts'
-import type { CORE_FILMS, CutKind, FilmVerb, LOOK_COLOURS, TitleStyle } from './grammar.ts'
+import type { CORE_FILMS, CutKind, DefaultLine, FilmVerb, LOOK_COLOURS, TitleStyle } from './grammar.ts'
+import { LIBRARY } from './sound/library.ts'
 import type { ENTRANCES, EXITS, THINGS } from './layer.ts'
 import type { TrailerLookInput, VerticalLookInput } from './look.ts'
 import type { MoveKind } from './motion.ts'
@@ -38,6 +39,8 @@ export const promptNote = 'made by [comfy-ts](https://www.npmjs.com/package/comf
 export const voiceNote = 'read by the voice `montage.config.ts` names (`voice`, `voices`): an ElevenLabs voice needs its key, a designed or cloned one comfy-ts and its folder; with none, the house narrator, which comfy-ts designs'
 /** the start and end images */
 export const thumbnailNote = 'an image you supply: any frame works, and `rvlib-montage shot <name>` writes nine frames of a shot to pick from'
+/** a photo lifted from its background */
+export const cutoutNote = 'the module `cutout` of the comfy-ts folder `montage.config.ts` names (`comfy`)'
 /** page films */
 export const pageNote = 'filmed by the machine\'s Chrome or Chromium, which montage drives itself (`MONTAGE_CHROME` names another), or by a host\'s browser (`setHost({ filmUrl })`); the bare command films an http url, a route (`/pricing`) needs a host that serves the repo'
 
@@ -64,6 +67,11 @@ export const HEADER: Readonly<Record<string, LineDoc>> = {
         means: "a small mark in a corner of a landscape cut (default the brand's logo, top-right, the whole cut); corners `top-left`, `top-right`, `bottom-left`, `bottom-right`",
         example: 'watermark assets/logo.png "v1.2" bottom-right from demo',
     },
+    defaults: {
+        form: 'defaults <line> <words>',
+        means: 'what every line of that kind starts from, in every shot; a line\'s own word wins, a section\'s defaults win over these (Defaults)',
+        example: 'defaults voice by narrator at 0.3s',
+    },
     preset: { form: 'preset <name> <words>', means: 'words named once and used as `+<name>` on a film or title line; a later word of the line wins', example: 'preset hero style big in pop out fade' },
     base: { form: 'base <id>', means: 'the global process a page film reaches (the dev server it films), as the host resolves it', example: 'base web' },
     score: {
@@ -86,12 +94,17 @@ export const SECTION: Readonly<Record<string, LineDoc>> = {
     },
     play: { form: 'play <track|*> <expression>', means: 'what a track plays over its section, TypeScript over the helpers; `*` a record of tracks; a quoted string is a melody', example: "play lead mel('A4/2 C5/2 E5/4')", needs: 'score tempo 120\ntrack lead pluck\nsection s 2bars' },
     mark: { form: 'mark <name> at <time>', means: "a named moment of the section, from its start: a title, an sfx or a cut lands on it (`at <name>+0.5s`)", example: 'mark hit at 2beats', needs: 'section s 2bars tempo 120' },
-    defaults: { form: 'defaults <words>', means: "film words every declared film row of the section starts from; its own words win", example: 'defaults speed 2', needs: 'section s 2s' },
+    defaults: {
+        form: 'defaults [<line>] <words>',
+        means: "what every line of that kind in the section's shots starts from, over the header's (Defaults); a bare `defaults <words>` is the film words",
+        example: 'defaults cut fade 0.3s',
+        needs: 'section s 2s',
+    },
     stop: { form: 'stop at <time>', means: 'the score and its room cut dead there, from the section\'s start', example: 'stop at 1bar', needs: 'score tempo 120\nsection s 2bars' },
 }
 
 export const SHOT: Readonly<Record<string, LineDoc>> = {
-    shot: { form: 'shot <name> <length>', means: 'a shot of the cut, in the order written', example: 'shot rally 3s' },
+    shot: { form: 'shot <name> [<length>]', means: "a shot of the cut, in the order written; with no length, the section it opens, else `defaults shot`", example: 'shot rally 3s' },
     footage: { form: 'footage <name> <length>', means: 'a take filmed like a shot and never cut in: a grid or a split reads it; it takes `film`, `from` and `frame` only', example: 'footage rings 4s' },
     film: { form: 'film <kind> …', means: 'what the shot shows, one line a shot (Film lines); option lines indented under it read as its words', example: 'film card' },
     title: { form: 'title "<text>" [<words>]', means: 'words over the shot; `*word*` in the accent, `\\n` breaks a line (Titles)', example: 'title "Two paddles, one *ball*" style line in rise' },
@@ -102,16 +115,16 @@ export const SHOT: Readonly<Record<string, LineDoc>> = {
         words: { at: 'when the first step shows', every: 'how long each step stands', place: 'top (default) or bottom' },
     },
     sfx: {
-        form: 'sfx <file|id|"prompt"|run "<cmd>"> [<words>]',
-        means: `a sound effect at a moment of the shot; a quoted prompt is ${promptNote}`,
-        example: 'sfx assets/hit.wav at 1.2s volume 0.8',
-        words: { at: 'its moment in the shot: a time, or a section or mark and a time from it', volume: '0 to 4 (default 1)', for: "a made sound's length (default 2 s)", seed: 'another seed is another take of a made sound', hit: 'a made sound keeps its first hit alone' },
+        form: 'sfx <file|name|"prompt"|run "<cmd>"> [<words>]',
+        means: `a sound effect at a moment of the shot: a file, a name (the project's \`sounds\`, else a built-in sound, Sound effects), or a quoted prompt, ${promptNote}`,
+        example: 'sfx pop at 0.25s every 0.12s times 9 volume 0.5',
+        words: { at: 'its moment in the shot: a time, a section or mark and a time from it, or words a voice says (`"the coin"+0.2s`)', volume: '0 to 4 (default 1)', for: "a made sound's length (default 2 s)", seed: 'another seed is another take of a made sound', every: 'with times: the time between two plays', times: 'with every: how many plays, 2 to 500', hit: 'a made sound keeps its first hit alone' },
     },
     voice: {
         form: 'voice "<line>" [by <voice>] | voice file <path> [clean [from <t>] [to <t>]] | voice run "<cmd>"',
         means: `a spoken line, ${voiceNote}; or a recorded file, levelled`,
         example: 'voice file assets/intro.wav at 0.5s clean',
-        words: { at: 'its moment in the shot', volume: '0 to 4 (default 1)', by: 'another voice of `voices`, by its name', seed: 'another seed is another read', clean: 'a recorded file made clean before it plays (noise, silence, level)', from: 'with clean: the part kept starts here, in the file\'s own time', to: 'with clean: the part kept ends here' },
+        words: { at: 'its moment in the shot: a time, or words a voice written above it says (`"the coin"`)', volume: '0 to 4 (default 1)', by: 'another voice of `voices`, by its name', seed: 'another seed is another read', clean: 'a recorded file made clean before it plays (noise, silence, level)', from: 'with clean: the part kept starts here, in the file\'s own time', to: 'with clean: the part kept ends here' },
     },
     music: {
         form: 'music <file|id|none|"prompt"|run "<cmd>"> [<words>]',
@@ -169,10 +182,10 @@ export const LAYER_THINGS: Readonly<Record<(typeof THINGS)[number], LineDoc>> = 
         words: { cover: 'scaled to fill the frame, as a ground is', fit: 'scaled down into a box of pixels', frame: 'a paper border, its bottom wider: a print', paper: "the frame's colour" },
     },
     cutout: {
-        form: 'cutout <picture|svg> [bust] [edge <px>] [height <px>] [nudge <dx>,<dy>] [head <n>]',
+        form: 'cutout <picture|svg> [lift [subject "<name>"]] [bust] [edge <px>] [height <px>] [nudge <dx>,<dy>] [head <n>]',
         means: 'a picture with an alpha drawn as a paper cut out: a white edge, its colour lifted',
         example: 'cutout figure.svg bust edge 8',
-        words: { bust: 'crop head and shoulders from the alpha', edge: 'the white edge, 0 to 60 px (default 6)', height: 'its height in pixels (default 520)', nudge: 'with bust: move the crop, `<dx>,<dy>` in head widths (numbers or expressions, read once a copy)', head: "with bust: the head's share (a number or an expression)" },
+        words: { lift: `a photo with no alpha: its subject lifted from its background first, on the GPU box (${cutoutNote}), kept by the photo's bytes`, subject: 'with lift: what to lift, by its name ("the dog"); default the main subject', bust: 'crop head and shoulders from the alpha', edge: 'the white edge, 0 to 60 px (default 6)', height: 'its height in pixels (default 520)', nudge: 'with bust: move the crop, `<dx>,<dy>` in head widths (numbers or expressions, read once a copy)', head: "with bust: the head's share (a number or an expression)" },
     },
     label: { form: 'label "<text>" [pad <x>,<y>] [<paper words>]', means: 'words on a torn paper label', example: 'label "A shot the engine draws" pad 30,12', words: { pad: 'the paper round the words, in pixels across and down' } },
     stamp: { form: 'stamp "<text>" [<paper words>]', means: 'words as an ink stamp', example: 'stamp "DONE" ink #288c46' },
@@ -206,8 +219,8 @@ export const LAYER_WORDS: Readonly<Record<string, WordDoc>> = {
     rot: { means: 'its turn in degrees', example: 'rot -6' },
     alpha: { means: 'its opacity, 0 to 1', example: 'alpha {t / d}' },
     flip: { means: 'mirrored', example: 'flip' },
-    at: { means: 'when it appears, from the shot\'s start', example: 'at 0.6s' },
-    until: { means: 'when it goes', example: 'until 4s' },
+    at: { means: 'when it appears, from the shot\'s start; or words a voice of the shot says', example: 'at "the coin"+0.1s' },
+    until: { means: 'when it goes; or words a voice says', example: 'until 4s' },
     in: { means: 'how it comes in: an entrance and its time', example: 'in pop 0.3s' },
     out: { means: 'how it goes out at `until`: an exit and its time', example: 'out fade 0.3s' },
     boil: { means: 'degrees of jitter, a new angle 12 times a second: the cut out look', example: 'boil 2' },
@@ -243,7 +256,7 @@ export const FILMS: Readonly<Record<CoreFilm | 'row', LineDoc>> = {
     clip: { form: 'clip <video>', means: 'the file itself (.mp4, .webm, .mov, .mkv)', example: 'clip assets/rally.mp4' },
     recording: { form: 'recording <name>', means: "a take of the host's screen recorder, found by its name; the bare command has no recorder", example: 'recording demo' },
     image: { form: 'image <picture>', means: 'the picture held for the shot (.png, .jpg, .webp)', example: 'image assets/poster.png' },
-    card: { form: 'card', means: "the brand's ground, for a title or an end card (the house colours with no brand)", example: 'card' },
+    card: { form: 'card [<#colour>]', means: "the brand's ground, for a title or an end card (the house colours with no brand); a colour: a flat field of it", example: 'card #ffffff' },
     run: {
         form: 'run "<command>" [still] [reads <file>,…]',
         means: 'any command that writes the take at `{out}`; marks `{seconds}`, `{w}`, `{h}`, `{fps}`; filmed once, then kept',
@@ -381,7 +394,7 @@ export const STYLE_DOCS: Readonly<Record<Exclude<TitleStyle, 'progress'>, WordDo
 /** a title's words; `style` also names a brand's own style */
 export const TITLE_WORD_DOCS: Readonly<Record<string, WordDoc>> = {
     style: { means: `a built in style, or a style the brand names (\`trailer.styles\`): ${brandNote}`, example: 'style big' },
-    at: { means: 'when it shows in the shot: a time, or a section or mark and a time from it', example: 'at 0.5s' },
+    at: { means: 'when it shows in the shot: a time, a section or mark and a time from it, or words a voice of the shot says', example: 'at 0.5s' },
     for: { means: "how long it stands (default to the shot's end)", example: 'for 2s' },
     place: { means: '`top`, `middle` or `bottom`', example: 'place top' },
     knock: { means: 'at this time it tips and flies out (its exit, in place of `out`)', example: 'knock 1.5s' },
@@ -435,6 +448,17 @@ export const TIME_DOCS: readonly (readonly [string, string])[] = [
     ['1.5s, 400ms, 0:04', 'seconds, milliseconds, minutes and seconds'],
     ['2bars, 1beat, 1bar+2beats', 'under a tempo (a score, or a section with `tempo`)'],
     ['drop, drop+0.5s, hit-1beat', 'an `at`: a section or a mark, and a time from it'],
+    ['"the coin", "the coin"+0.2s', 'an `at`: the moment a voice of the shot starts saying these words, and a time from it (Beats on spoken words)'],
+]
+
+/** the lines a `defaults` line gives words to */
+export const DEFAULT_LINE_DOCS: readonly (readonly [DefaultLine, string])[] = [
+    ['cut', 'the cut of every shot that writes none (the last one only a fade or a dip)'],
+    ['title', "a title's words"],
+    ['voice', "a voice's words (a word a line's form does not take is passed over: `by` on a recorded file)"],
+    ['sfx', "an sfx's words"],
+    ['film', "a declared film row's words (each row reads the words it declares)"],
+    ['shot', 'the length of a shot line that names none'],
 ]
 
 /** the helpers every `code` block and `play` line reads with no import */
@@ -592,6 +616,7 @@ export const SOUND_BRAND_DOCS: Readonly<Record<keyof TrailerSoundInput, string>>
     elevenKey: 'the argv that prints the ElevenLabs key (`ELEVENLABS_API_KEY` wins)',
     voice: 'the voice every `voice "<line>"` reads: `{ eleven }`, `{ clone }`, `{ design }` or `{ record }`',
     voices: 'more voices by name, for `voice "<line>" by <name>`',
+    sounds: 'sound effects by name, for `sfx <name>`: a file, `{ file }`, `{ prompt, seconds?, hit?, seed? }` made on the GPU box, or `{ synth, pitch?, seed? }` a built-in sound moved in pitch; over a built-in sound of the same name',
 }
 
 /** what a line needs beyond Bun and ffmpeg */
@@ -602,6 +627,8 @@ export const NEEDS: readonly (readonly [string, string])[] = [
     ['a brand, its styles, a logo, voices', '`montage.config.ts` (Project config), or a host'],
     ['`sfx "<prompt>"`, `music "<prompt>"`, a designed or cloned voice', 'comfy-ts on the PATH and the module folder `montage.config.ts` names (`comfy`)'],
     ['a voice by ElevenLabs', '`ELEVENLABS_API_KEY`, or the `elevenKey` argv of `montage.config.ts`'],
+    ['an `at` on spoken words, `said("…")`', 'its voices heard once by ElevenLabs Scribe (its key, as a voice\'s), each kept by its sound\'s bytes'],
+    ['`layer cutout … lift`', `comfy-ts on the PATH and ${cutoutNote}`],
     ['a `.mid` file, a `gm:` track', '`fluidsynth` and the GeneralUser GS soundfont in `~/.local/share/soundfonts/` (`SK_SOUNDFONT` names another)'],
     ['`font "<family>"`', 'the network once: Google Fonts, kept in `~/.cache/rvlib-montage/fonts` (`MONTAGE_FONT_CACHE` names another)'],
 ]
@@ -681,6 +708,15 @@ export function languageReference(): string {
     say('**Envelopes**:', table(['envelope', 'what it draws', 'frame'], (Object.entries(WRAP_DOCS) as [WrapKind, string][]).map(([k, v]) => [code(`wrap ${k}`), cell(v), img(`wrap-${k}`, k)])))
     say(`**A cast** ${img('film-cast', 'cast')} replays an asciicast v2 file as it is (\`asciinema rec\`, or a recording kept from a script's take, \`<take>.cast\` beside it). A script, json, is recorded for real each time its take films, so \`--refilm\` shows what the command prints now:`, table(['field', 'what it is'], CAST_SCRIPT_DOCS.map(([k, v]) => [code(k), cell(v)])))
     say('### Times', table(['form', 'what it is'], TIME_DOCS.map(([k, v]) => [code(k), cell(v)])))
+    say('### Defaults')
+    say(`A word written on every line of a kind is written once: \`defaults <line> <words>\` in the header for every shot, under a section for its shots. The lines: ${DEFAULT_LINE_DOCS.map(([k, v]) => `${code(k)} ${v}`).join('; ')}. A line's own word wins, a section's over the header's.`)
+    say(fence('defaults cut fade 0.3s', 'defaults voice by narrator at 0.35s', 'defaults title style line place top', 'defaults shot 2.069s', '', 'shot open', '  film clip open.mp4', '  voice "Every story starts somewhere."', '  title "*Once*"'))
+    say('### Beats on spoken words')
+    say("An `at` in quotes is words a voice of the shot says: the moment it starts saying them, and a signed time glued after it (`\"the coin\"+0.2s`). A title, an sfx, a shake, a flash, a layer's `at` and `until`, and a voice after another all take one; in a stage's expression, `said(\"the coin\")` is the same second. Each voice is heard once by ElevenLabs Scribe, its words' times kept by its sound's bytes, so a file holds no second measured by hand and a new take moves every beat with it. `rvlib-montage check` says the beats it can place from the words already heard; the build hears the rest.")
+    say(fence('shot found 6s', '  film stage paper #fad28c', '  voice file takes/found.wav clean', '  layer stamp "FOUND" pos 960,540 in slam 0.14s at "under the binder"', '  sfx stamp at "under the binder"', '  title "the *coin*" at "the coin"+0.2s'))
+    say('### Sound effects')
+    say(`\`sfx <name>\` plays a sound by its name: the project's own (\`sounds\` of \`montage.config.ts\`: a file, a prompt made on the GPU box, or a built-in sound moved in pitch), else one of the built-in sounds, drawn by the engine itself with no file and no network. \`every <time> times <n>\` plays it n times, a run of pops in one line. A line's \`seed\` draws a built-in sound's noise another way.`)
+    say(table(['sound', 'what it is'], Object.entries(LIBRARY).map(([k, v]) => [code(k), cell(v.means)])))
     say('### The score')
     say('Music composed in the file, beside the shots it scores: `score` and its `track`, `drums` and `code` lines in the header, then under each `section` a `play` line a track. The synth renders it offline with no dependency; `rvlib-montage score` plays and draws it alone.')
     say(fence('score tempo 110 reverb 2 0.25', 'track lead pluck volume 0.6', 'track kick kick', 'code', "  const CH = 'Am7 | Fmaj7 | C | G'", '', 'section open 4bars', '  play lead voice(CH, 1, 64)', "  play kick rep('k - h - ', 8)"))

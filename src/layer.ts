@@ -16,7 +16,7 @@ export type Thing =
      *  `frame`: a paper border, its bottom wider (a print) */
     | { kind: 'image'; path: Text; cover: boolean; fit: [number, number] | null; frame: [number, number] | null; paper: string | null }
     /** a picture with an alpha drawn as a paper cut out: a white edge, its colour lifted; `bust` crops head and shoulders */
-    | { kind: 'cutout'; path: Text; bust: boolean; edge: number; height: number; nudge: [Val, Val]; head: Val }
+    | { kind: 'cutout'; path: Text; bust: boolean; edge: number; height: number; nudge: [Val, Val]; head: Val; lift?: Lift }
     /** words on paper, each its own shape: a torn label, an ink stamp, a speech bubble, a name badge, a post-it */
     | { kind: PaperThing; text: Text; size: number; font: string | null; weight: number | null; ink: string | null; paper: string | null; tail: 'left' | 'right'; head: string | null; pad: [number, number] | null }
     /** light rays turning about the layer's place */
@@ -25,6 +25,11 @@ export type Thing =
     | { kind: 'confetti'; count: number; seed: string; fall: number; size: [number, number]; colors: string[]; round: boolean }
     /** the whole frame in one colour, under the layer's alpha */
     | { kind: 'fill'; color: string }
+
+/** a photo's subject lifted from its background before it is cut out (cutout.ts): by its name, else the main subject */
+export interface Lift {
+    subject: string | null
+}
 
 export const THINGS = ['image', 'cutout', ...PAPER_THINGS, 'rays', 'confetti', 'fill'] as const
 
@@ -195,12 +200,16 @@ function thingOf(ws: LayerWord[], line: number): { thing: Thing; rest: LayerWord
                     height: (w, k) => numOf(k, w, 16, 4000),
                     nudge: (w, k) => pairOf(k, w, line),
                     head: (w, k) => valOf(k, w?.text, line),
+                    subject: (w, k) => (w?.quoted && w.text.trim() ? w.text : bad(`${k} wants the subject's name in quotes, "the dog"`)),
                 },
-                ['bust'],
+                ['bust', 'lift'],
                 2,
             )
             if ((got.nudge || got.head) && !got.bust) bad('layer cutout: nudge and head move a bust\'s crop: write bust too')
-            return { thing: { kind, path, bust: got.bust === true, edge: (got.edge as number) ?? 6, height: (got.height as number) ?? 520, nudge: (got.nudge as [Val, Val]) ?? [0, 0], head: (got.head as Val) ?? 1 }, rest }
+            if (got.subject && !got.lift) bad('layer cutout: subject names what lift cuts out of a photo: write lift too')
+            if (got.lift && typeof path !== 'string') bad('layer cutout lift: the photo is a file, never an expression (each lifted photo is made once)')
+            const lift = got.lift ? { lift: { subject: (got.subject as string) ?? null } } : {}
+            return { thing: { kind, path, bust: got.bust === true, edge: (got.edge as number) ?? 6, height: (got.height as number) ?? 520, nudge: (got.nudge as [Val, Val]) ?? [0, 0], head: (got.head as Val) ?? 1, ...lift }, rest }
         }
         case 'label':
         case 'stamp':
@@ -280,10 +289,15 @@ export const CONFETTI = ['#e6463c', '#3c78d2', '#fabe32', '#46aa64', '#a05ac8', 
 
 export const DEFAULT_SIZE: Record<PaperThing, number> = { label: 56, stamp: 110, bubble: 52, badge: 34, note: 58 }
 
-/** a `layer` line's words, after `layer`; `time` reads a time word of the language */
-export function layerLine(ws: LayerWord[], line: number, time: (what: string, w: LayerWord | undefined) => number): Layer {
+/** what `said("<words>")` looks like inside an expression, its words captured: the second a voice of the shot starts
+ *  saying them (sound/word-times.ts) */
+export const SAID_CALL = /\bsaid\(\s*(?:"([^"]*)"|'([^']*)')\s*\)/g
+
+/** a `layer` line's words, after `layer`; `time` reads a time word of the language, and for `at` and `until` (`beat`)
+ *  quoted words a voice says */
+export function layerLine(ws: LayerWord[], line: number, time: (what: string, w: LayerWord | undefined, beat?: 'at' | 'until') => number): Layer {
     const { thing, rest } = thingOf(ws, line)
-    const timeOf = (what: string, w: LayerWord | undefined): Val => (w && !w.quoted && isExpr(w.text) ? valOf(what, w.text, line) : time(what, w))
+    const timeOf = (what: string, w: LayerWord | undefined, beat: 'at' | 'until'): Val => (w && !w.quoted && isExpr(w.text) ? valOf(what, w.text, line) : time(what, w, beat))
     const l: Layer = {
         line,
         thing,
@@ -347,10 +361,10 @@ export function layerLine(ws: LayerWord[], line: number, time: (what: string, w:
                 l.flip = true
                 break
             case 'at':
-                l.at = timeOf(what, v())
+                l.at = timeOf(what, v(), 'at')
                 break
             case 'until':
-                l.until = timeOf(what, v())
+                l.until = timeOf(what, v(), 'until')
                 break
             case 'in':
             case 'out': {

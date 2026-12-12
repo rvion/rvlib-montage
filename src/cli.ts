@@ -30,14 +30,15 @@ usage
                                                       the start image (or end image) from a frame of a shot preview
   rvlib-montage init [name]                           a first film that renders at once, and its config
   rvlib-montage cast <script.json> [--out <file.cast>]   record a terminal session for film cast, kept as a file
+  rvlib-montage cutout <photo> [--subject "<name>"] [--out <png>]   a photo's subject lifted from its background (GPU box)
 
 No file: the one .trailer under trailer/<name>/. A folder: its main.trailer. Outputs land in trailer/<name>/out/.
 A project's brand, voices, film kinds and commands: montage.config.ts at its root (the README, Project config).
 The language: https://github.com/rvion/rvlib-montage#the-language
 `
 
-const VERBS = new Set(['check', 'shot', 'section', 'score', 'levels', 'clip', 'keep', 'footage', 'watch', 'prune', 'sound', 'thumbnail', 'init', 'cast'])
-const VALUED = new Set(['--variant', '--version', '--pad', '--root', '--by', '--eleven', '--model', '--stability', '--similarity', '--speed', '--clone', '--transcript', '--design', '--design-line', '--design-seed', '--engine', '--language', '--comfy', '--seed', '--take', '--offset', '--mask', '--tweak', '--out', '--seconds', '--shot', '--at', '--video', '--frame', '--crop', '--title', '--line', '--chip', '--badge', '--layout', '--place', '--wordmark', '--studio', '--tag', '--figure'])
+const VERBS = new Set(['check', 'shot', 'section', 'score', 'levels', 'clip', 'keep', 'footage', 'watch', 'prune', 'sound', 'thumbnail', 'init', 'cast', 'cutout'])
+const VALUED = new Set(['--variant', '--version', '--pad', '--root', '--by', '--eleven', '--model', '--stability', '--similarity', '--speed', '--clone', '--transcript', '--design', '--design-line', '--design-seed', '--engine', '--language', '--comfy', '--seed', '--take', '--offset', '--mask', '--tweak', '--out', '--seconds', '--shot', '--at', '--video', '--frame', '--crop', '--title', '--line', '--chip', '--badge', '--layout', '--place', '--wordmark', '--studio', '--tag', '--figure', '--subject'])
 
 /** the words and the flags of argv; `--refilm` takes a value only when the next word is no flag and names shots */
 export function parseArgs(argv: readonly string[]): { words: string[]; flags: Record<string, string | true> } {
@@ -118,6 +119,17 @@ async function main(argv: readonly string[]): Promise<number> {
                 const out = resolve(str('--out') ?? script.replace(/\.json$/i, '') + '.cast')
                 w.say(await (await import('./cast/record.ts')).recordCast(JSON.parse(await Bun.file(script).text()), dirname(script), out))
                 w.say(`ok: ${out}; film cast ${out.split('/').pop()} replays it`)
+                return 0
+            }
+            case 'cutout': {
+                const photo = resolve(need('photo'))
+                const { liftPhoto } = await import('./cutout.ts')
+                const { trailerCache } = await import('./host.ts')
+                const comfy = str('--comfy') ?? (await (await import('./sound/index.ts')).brandSound(w.root))?.comfy
+                const kept = await liftPhoto({ photo, subject: str('--subject') ?? null, comfy, dir: join(trailerCache(w.root, 'footage'), 'lifted'), say })
+                const out = str('--out')
+                if (out) (await import('node:fs')).copyFileSync(kept, resolve(out))
+                say(`ok: ${out ? resolve(out) : kept}`)
                 return 0
             }
             case 'thumbnail': {

@@ -47,6 +47,7 @@ export async function checkVerb(w: Where, o: { file?: string; variant?: string }
     if (!b.sayErrors(l, w.say, w.cwd)) return 1
     for (const line of await b.planTimeline(l, b.takesOfLoaded(l), await b.worldOf(l), w.cwd)) w.say(line)
     for (const line of await b.soundLines(l)) w.say(`  ${line}`)
+    for (const line of await b.beatLines(l)) w.say(`  ${line}`)
     for (const line of await b.fontLines(l)) w.say(`  ${line}`)
     w.say(`ok: checked in ${((performance.now() - t0) / 1000).toFixed(2)} s`)
     return 0

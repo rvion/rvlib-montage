@@ -24,9 +24,14 @@ export function voiceStart(env: readonly number[], winS: number): number {
     return Math.max(0, on * winS - CLEAN_LEAD_S)
 }
 
-export async function cleanVoice(file: string, part: { from: number; to: number | null }, dir: string): Promise<string> {
+/** where a take's clean version is kept, by its bytes and the part kept; there or not */
+export function cleanFile(file: string, part: { from: number; to: number | null }, dir: string): string {
     const key = createHash('sha1').update(readFileSync(file)).update(JSON.stringify([3, part.from, part.to, CLEAN_LUFS, CLEAN_HIGHPASS_HZ])).digest('hex').slice(0, 16)
-    const out = join(dir, `clean-${key}.wav`)
+    return join(dir, `clean-${key}.wav`)
+}
+
+export async function cleanVoice(file: string, part: { from: number; to: number | null }, dir: string): Promise<string> {
+    const out = cleanFile(file, part, dir)
     if (existsSync(out)) return out
     mkdirSync(dir, { recursive: true })
     const raw = `${out}.${process.pid}.raw.wav`

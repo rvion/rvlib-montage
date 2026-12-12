@@ -12,7 +12,7 @@ import type { FilmVerb } from './grammar.ts'
 import type { TrailerLookInput } from './look.ts'
 import { HOUSE_PALETTE } from './look.ts'
 import type { ThumbnailRecipe } from './thumbnail/recipe.ts'
-import type { TrailerSoundInput, TrailerVoice } from './sound/brand.ts'
+import type { SoundDef, TrailerSoundInput, TrailerVoice } from './sound/brand.ts'
 import { type Words, wordsProblem } from './words.ts'
 
 /** what a film kind of the config is handed when a take films */
@@ -69,6 +69,8 @@ export interface MontageConfig {
     comfy?: string
     /** argv that prints the ElevenLabs key (ELEVENLABS_API_KEY wins); never the key itself */
     elevenKey?: string[]
+    /** sound effects by name, for `sfx <name>`: a file, a prompt made on the GPU box, or a built-in sound moved in pitch */
+    sounds?: Record<string, SoundDef>
     /** presets every cut of the project reads: `+<name>` on a film or title line, as a header `preset` would; a cut's
      *  own `preset` of the same name wins */
     presets?: Record<string, string>
@@ -94,7 +96,7 @@ export function configProblems(c: unknown): string[] {
     if (typeof c !== 'object' || c === null) return ['the default export is no object: export default defineMontage({ ... })']
     const o = c as Record<string, unknown>
     const out: string[] = []
-    const known = new Set(['brand', 'styles', 'voice', 'voices', 'comfy', 'elevenKey', 'presets', 'thumbnails', 'films', 'commands', 'trailer', 'guard'])
+    const known = new Set(['brand', 'styles', 'voice', 'voices', 'comfy', 'elevenKey', 'sounds', 'presets', 'thumbnails', 'films', 'commands', 'trailer', 'guard'])
     for (const k of Object.keys(o)) if (!known.has(k)) out.push(`unknown key ${k} (the keys: ${[...known].join(', ')})`)
     const rec = (k: string): Record<string, unknown> | null => {
         const v = o[k]
@@ -134,6 +136,12 @@ export function configProblems(c: unknown): string[] {
         else if (t.layout !== undefined && !['plain', 'card', 'poster'].includes(t.layout)) out.push(`thumbnails.${k}.layout is plain, card or poster`)
     }
     if (o.elevenKey !== undefined && (!Array.isArray(o.elevenKey) || o.elevenKey.some((w) => typeof w !== 'string'))) out.push('elevenKey is the argv that prints the key, a list of words')
+    for (const [k, d] of Object.entries(rec('sounds') ?? {})) {
+        if (!NAME.test(k)) out.push(`sounds.${k}: a sound's name is lowercase letters, digits and -`)
+        const x = d as Record<string, unknown> | string | null
+        const one = typeof x === 'string' || (typeof x === 'object' && x !== null && ['file', 'prompt', 'synth'].filter((f) => typeof x[f] === 'string').length === 1)
+        if (!one) out.push(`sounds.${k} is a file path, { file }, { prompt, seconds?, hit?, seed? } or { synth, pitch?, seed? }`)
+    }
     if (o.guard !== undefined && typeof o.guard !== 'function') out.push('guard is a function')
     return out
 }
@@ -201,6 +209,7 @@ export function brandWithConfig<B extends Brand>(c: MontageConfig | null, base: 
         ...(Object.keys(voices).length ? { voices } : {}),
         ...(c.comfy ? { comfy: c.comfy } : {}),
         ...(c.elevenKey ? { elevenKey: c.elevenKey } : {}),
+        ...(c.sounds || base?.trailer?.sounds ? { sounds: { ...base?.trailer?.sounds, ...c.sounds } } : {}),
     }
     const styles = { ...base?.trailer?.styles, ...c.styles }
     const trailer = { ...base?.trailer, ...b.look, ...sound, ...(Object.keys(styles).length ? { styles } : {}) }

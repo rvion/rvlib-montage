@@ -11,7 +11,7 @@ describe('the config', () => {
     test('a sane config has no problem; a wrong one says each, a good lookalike passes', () => {
         expect(configProblems({ styles: { hero: 'size 96' }, voice: 'narrator', voices: { narrator: { eleven: 'abc' } }, films: { 'app tour': tour } })).toEqual([])
         expect(configProblems({ colour: 1, voice: 'ghost', films: { Tour: { film: 'movie' } }, styles: { a: 1 } })).toEqual([
-            'unknown key colour (the keys: brand, styles, voice, voices, comfy, elevenKey, presets, thumbnails, films, commands, trailer, guard)',
+            'unknown key colour (the keys: brand, styles, voice, voices, comfy, elevenKey, sounds, presets, thumbnails, films, commands, trailer, guard)',
             'styles.a is a title line\'s words, a string',
             'voice ghost is no voice of voices',
             "films.Tour: a kind's name is words of lowercase letters, digits and -",

@@ -250,6 +250,7 @@ A file is the header, then its shots in order; a `section` line, and the `play`,
 | `vertical [mark left\|right] [outro card\|none\|<video>]` | an upright short (1080x1920 unless `size` says): a lockup over every frame, a watermark in a bottom corner, then an outro and an end card, drawn from the look's `vertical`<br>`mark` the bottom corner the watermark sits in; `outro` what follows the short: the end card (default), nothing, or a video then the end card | `vertical mark left outro none` |
 | `band "<text>" [over]` | a thin band of words across the top of every frame, the picture scaled under it; `over` lays it over the picture instead | `band "WIP: alpha version"` |
 | `watermark [<image>] ["<words>"] [<corner>] [from <shot>] [to <shot>]` | a small mark in a corner of a landscape cut (default the brand's logo, top-right, the whole cut); corners `top-left`, `top-right`, `bottom-left`, `bottom-right` | `watermark assets/logo.png "v1.2" bottom-right from demo` |
+| `defaults <line> <words>` | what every line of that kind starts from, in every shot; a line's own word wins, a section's defaults win over these (Defaults) | `defaults voice by narrator at 0.3s` |
 | `preset <name> <words>` | words named once and used as `+<name>` on a film or title line; a later word of the line wins | `preset hero style big in pop out fade` |
 | `base <id>` | the global process a page film reaches (the dev server it films), as the host resolves it | `base web` |
 | `score tempo <bpm> [<words>]` | opens the music written in the file: its tracks and sections follow (The score)<br>`tempo` beats a minute, 20 to 400; `meter` beats a bar (default 4); `grid` rows a beat (default 4); `reverb` `<seconds> <mix>`: the room, 0.1 to 10 s, mixed 0 to 1; `fade-in` the score fades in over this time; `volume` the score's volume, 0 to 4 | `score tempo 110 reverb 2 0.25` |
@@ -264,7 +265,7 @@ A file is the header, then its shots in order; a `section` line, and the `play`,
 | `section <name> <length> [tempo <bpm>] [meter <n>] [grid <n>]` | a part of the timeline: the shot under it lands on its start; under a score it is also what each track plays<br>`tempo` its own tempo, 20 to 400; `meter` its beats a bar, 1 to 16; `grid` its rows a beat, 1 to 32 | `section drop 8bars tempo 128` |
 | `play <track\|*> <expression>` | what a track plays over its section, TypeScript over the helpers; `*` a record of tracks; a quoted string is a melody | `play lead mel('A4/2 C5/2 E5/4')` |
 | `mark <name> at <time>` | a named moment of the section, from its start: a title, an sfx or a cut lands on it (`at <name>+0.5s`) | `mark hit at 2beats` |
-| `defaults <words>` | film words every declared film row of the section starts from; its own words win | `defaults speed 2` |
+| `defaults [<line>] <words>` | what every line of that kind in the section's shots starts from, over the header's (Defaults); a bare `defaults <words>` is the film words | `defaults cut fade 0.3s` |
 | `stop at <time>` | the score and its room cut dead there, from the section's start | `stop at 1bar` |
 
 ### A shot
@@ -273,13 +274,13 @@ Every line under a `shot` line belongs to it, up to the next `shot`, `footage` o
 
 | line | what it does | example |
 |---|---|---|
-| `shot <name> <length>` | a shot of the cut, in the order written | `shot rally 3s` |
+| `shot <name> [<length>]` | a shot of the cut, in the order written; with no length, the section it opens, else `defaults shot` | `shot rally 3s` |
 | `footage <name> <length>` | a take filmed like a shot and never cut in: a grid or a split reads it; it takes `film`, `from` and `frame` only | `footage rings 4s` |
 | `film <kind> …` | what the shot shows, one line a shot (Film lines); option lines indented under it read as its words | `film card` |
 | `title "<text>" [<words>]` | words over the shot; `*word*` in the accent, `\n` breaks a line (Titles) | `title "Two paddles, one *ball*" style line in rise` |
 | `progress "<a>\|<b>\|…" every <time> [at <time>] [place top\|bottom]` | a row of steps, each named in turn, one notch filled each `every`<br>`at` when the first step shows; `every` how long each step stands; `place` top (default) or bottom | `progress "draw\|cut\|ship" every 1s` |
-| `sfx <file\|id\|"prompt"\|run "<cmd>"> [<words>]` | a sound effect at a moment of the shot; a quoted prompt is made by [comfy-ts](https://www.npmjs.com/package/comfy-ts) on a GPU box, from the module folder `montage.config.ts` names (`comfy`); with no folder the build fails on it while `check` passes it. A file, or a `run` command, needs neither<br>`at` its moment in the shot: a time, or a section or mark and a time from it; `volume` 0 to 4 (default 1); `for` a made sound's length (default 2 s); `seed` another seed is another take of a made sound; `hit` a made sound keeps its first hit alone | `sfx assets/hit.wav at 1.2s volume 0.8` |
-| `voice "<line>" [by <voice>] \| voice file <path> [clean [from <t>] [to <t>]] \| voice run "<cmd>"` | a spoken line, read by the voice `montage.config.ts` names (`voice`, `voices`): an ElevenLabs voice needs its key, a designed or cloned one comfy-ts and its folder; with none, the house narrator, which comfy-ts designs; or a recorded file, levelled<br>`at` its moment in the shot; `volume` 0 to 4 (default 1); `by` another voice of `voices`, by its name; `seed` another seed is another read; `clean` a recorded file made clean before it plays (noise, silence, level); `from` with clean: the part kept starts here, in the file's own time; `to` with clean: the part kept ends here | `voice file assets/intro.wav at 0.5s clean` |
+| `sfx <file\|name\|"prompt"\|run "<cmd>"> [<words>]` | a sound effect at a moment of the shot: a file, a name (the project's `sounds`, else a built-in sound, Sound effects), or a quoted prompt, made by [comfy-ts](https://www.npmjs.com/package/comfy-ts) on a GPU box, from the module folder `montage.config.ts` names (`comfy`); with no folder the build fails on it while `check` passes it. A file, or a `run` command, needs neither<br>`at` its moment in the shot: a time, a section or mark and a time from it, or words a voice says (`"the coin"+0.2s`); `volume` 0 to 4 (default 1); `for` a made sound's length (default 2 s); `seed` another seed is another take of a made sound; `every` with times: the time between two plays; `times` with every: how many plays, 2 to 500; `hit` a made sound keeps its first hit alone | `sfx pop at 0.25s every 0.12s times 9 volume 0.5` |
+| `voice "<line>" [by <voice>] \| voice file <path> [clean [from <t>] [to <t>]] \| voice run "<cmd>"` | a spoken line, read by the voice `montage.config.ts` names (`voice`, `voices`): an ElevenLabs voice needs its key, a designed or cloned one comfy-ts and its folder; with none, the house narrator, which comfy-ts designs; or a recorded file, levelled<br>`at` its moment in the shot: a time, or words a voice written above it says (`"the coin"`); `volume` 0 to 4 (default 1); `by` another voice of `voices`, by its name; `seed` another seed is another read; `clean` a recorded file made clean before it plays (noise, silence, level); `from` with clean: the part kept starts here, in the file's own time; `to` with clean: the part kept ends here | `voice file assets/intro.wav at 0.5s clean` |
 | `music <file\|id\|none\|"prompt"\|run "<cmd>"> [<words>]` | the music changes as the shot starts, a crossfade over its fade-in; `none` for silence; a `.mid` file plays through FluidSynth; a quoted prompt is made by [comfy-ts](https://www.npmjs.com/package/comfy-ts) on a GPU box, from the module folder `montage.config.ts` names (`comfy`); with no folder the build fails on it while `check` passes it. A file, or a `run` command, needs neither<br>`from` where in the song it starts; `fade-in` its fade in, and the crossfade from the music before; `fade-out` its fade out at the end of the cut; `volume` 0 to 4 (default 1); `by` the engine a prompt is made by: `stable-audio` or `ace-step`; `for` a made song's length; `seed` another seed is another take; `take` which take of a song id the project's sound resolver keeps; `variant` it plays only in this music variant (`--variant <name>`); the first named is the default | `music assets/drop.mp3 fade-in 0.5s volume 0.8` |
 | `cut <kind> [<time>]` | how the shot leaves for the next one (Cuts); default 0.5 s, a drawn cut its own; the last shot ends on `fade`, `dip-black` or `dip-white` | `cut fade 0.4s` |
 | `starts on <section\|mark> [+\|-<time>]` | the shot lands on that moment: the shot before it is fitted to end there | `starts on drop -1beat` |
@@ -299,7 +300,7 @@ Every line under a `shot` line belongs to it, up to the next `shot`, `footage` o
 | `clip <video>` | the file itself (.mp4, .webm, .mov, .mkv) | `clip assets/rally.mp4` |
 | `recording <name>` | a take of the host's screen recorder, found by its name; the bare command has no recorder | `recording demo` |
 | `image <picture>` | the picture held for the shot (.png, .jpg, .webp) | `image assets/poster.png` |
-| `card` | the brand's ground, for a title or an end card (the house colours with no brand) | `card` |
+| `card [<#colour>]` | the brand's ground, for a title or an end card (the house colours with no brand); a colour: a flat field of it | `card #ffffff` |
 | `run "<command>" [still] [reads <file>,…]` | any command that writes the take at `{out}`; marks `{seconds}`, `{w}`, `{h}`, `{fps}`; filmed once, then kept<br>`still` the command writes an image, held for the shot; `reads` the files it reads: their content is part of the take's key | `run "ffmpeg -f lavfi -i testsrc2=s={w}x{h}:r={fps}:d={seconds} {out}"` |
 | `url <route> [viewport <W>x<H>] [wait <time>] [still]` | a page of the dev url (a route) or any http url; filmed by the machine's Chrome or Chromium, which montage drives itself (`MONTAGE_CHROME` names another), or by a host's browser (`setHost({ filmUrl })`); the bare command films an http url, a route (`/pricing`) needs a host that serves the repo<br>`viewport` the page's css size; `wait` how long it waits before it films; `still` a png of the page, else a clip of its largest canvas | `url /pricing viewport 1280x800 wait 1s` |
 | `cast <file.cast \| script.json> [from <time>] [speed <k>] [idle <time>] [trickle <n>] [theme dark\|light] [font "<family>"] [viewport <W>x<H>]` | a terminal session drawn by xterm.js: an asciicast replayed, or a script recorded for real in a pty each time the take films, its keys typed with a human rhythm (Envelopes and terminals); the terminal fills the take, its cells as big as they fit<br>`from` the cast time the take starts at; `speed` cast seconds a second of the take, 0.1 to 20; `idle` a pause longer than this is cut to it; `trickle` a burst printed at once spread at this many lines a second; `theme` dark (default) or light; `font` a Google Fonts family (default JetBrains Mono); `viewport` the take's frame in pixels (default: the shot's, or its envelope's box) | `cast demo.cast speed 1.5 idle 0.6s` |
@@ -400,7 +401,7 @@ Every line under a `shot` line belongs to it, up to the next `shot`, `footage` o
 | word | what it does | example |
 |---|---|---|
 | `style` | a built in style, or a style the brand names (`trailer.styles`): the `styles` of `montage.config.ts` (Project config), or of the brand a host loads | `style big` |
-| `at` | when it shows in the shot: a time, or a section or mark and a time from it | `at 0.5s` |
+| `at` | when it shows in the shot: a time, a section or mark and a time from it, or words a voice of the shot says | `at 0.5s` |
 | `for` | how long it stands (default to the shot's end) | `for 2s` |
 | `place` | `top`, `middle` or `bottom` | `place top` |
 | `knock` | at this time it tips and flies out (its exit, in place of `out`) | `knock 1.5s` |
@@ -467,7 +468,7 @@ shot hello 6s
 | line | what it does | example |
 |---|---|---|
 | `image <picture\|svg> [cover \| fit <W>x<H>] [frame <px>[,<bottom px>]] [paper <#c>]` | a picture or an svg file<br>`cover` scaled to fill the frame, as a ground is; `fit` scaled down into a box of pixels; `frame` a paper border, its bottom wider: a print; `paper` the frame's colour | `image photo.jpg fit 400x300 frame 14,40` |
-| `cutout <picture\|svg> [bust] [edge <px>] [height <px>] [nudge <dx>,<dy>] [head <n>]` | a picture with an alpha drawn as a paper cut out: a white edge, its colour lifted<br>`bust` crop head and shoulders from the alpha; `edge` the white edge, 0 to 60 px (default 6); `height` its height in pixels (default 520); `nudge` with bust: move the crop, `<dx>,<dy>` in head widths (numbers or expressions, read once a copy); `head` with bust: the head's share (a number or an expression) | `cutout figure.svg bust edge 8` |
+| `cutout <picture\|svg> [lift [subject "<name>"]] [bust] [edge <px>] [height <px>] [nudge <dx>,<dy>] [head <n>]` | a picture with an alpha drawn as a paper cut out: a white edge, its colour lifted<br>`lift` a photo with no alpha: its subject lifted from its background first, on the GPU box (the module `cutout` of the comfy-ts folder `montage.config.ts` names (`comfy`)), kept by the photo's bytes; `subject` with lift: what to lift, by its name ("the dog"); default the main subject; `bust` crop head and shoulders from the alpha; `edge` the white edge, 0 to 60 px (default 6); `height` its height in pixels (default 520); `nudge` with bust: move the crop, `<dx>,<dy>` in head widths (numbers or expressions, read once a copy); `head` with bust: the head's share (a number or an expression) | `cutout figure.svg bust edge 8` |
 | `label "<text>" [pad <x>,<y>] [<paper words>]` | words on a torn paper label<br>`pad` the paper round the words, in pixels across and down | `label "A shot the engine draws" pad 30,12` |
 | `stamp "<text>" [<paper words>]` | words as an ink stamp | `stamp "DONE" ink #288c46` |
 | `bubble "<text>" [tail left\|right] [<paper words>]` | a speech bubble<br>`tail` the side its tail points from: left (default) or right | `bubble "Hello!" tail right` |
@@ -489,8 +490,8 @@ shot hello 6s
 | `rot` | its turn in degrees | `rot -6` |
 | `alpha` | its opacity, 0 to 1 | `alpha {t / d}` |
 | `flip` | mirrored | `flip` |
-| `at` | when it appears, from the shot's start | `at 0.6s` |
-| `until` | when it goes | `until 4s` |
+| `at` | when it appears, from the shot's start; or words a voice of the shot says | `at "the coin"+0.1s` |
+| `until` | when it goes; or words a voice says | `until 4s` |
 | `in` | how it comes in: an entrance and its time | `in pop 0.3s` |
 | `out` | how it goes out at `until`: an exit and its time | `out fade 0.3s` |
 | `boil` | degrees of jitter, a new angle 12 times a second: the cut out look | `boil 2` |
@@ -549,6 +550,55 @@ shot phone 3s
 | `1.5s, 400ms, 0:04` | seconds, milliseconds, minutes and seconds |
 | `2bars, 1beat, 1bar+2beats` | under a tempo (a score, or a section with `tempo`) |
 | `drop, drop+0.5s, hit-1beat` | an `at`: a section or a mark, and a time from it |
+| `"the coin", "the coin"+0.2s` | an `at`: the moment a voice of the shot starts saying these words, and a time from it (Beats on spoken words) |
+
+### Defaults
+
+A word written on every line of a kind is written once: `defaults <line> <words>` in the header for every shot, under a section for its shots. The lines: `cut` the cut of every shot that writes none (the last one only a fade or a dip); `title` a title's words; `voice` a voice's words (a word a line's form does not take is passed over: `by` on a recorded file); `sfx` an sfx's words; `film` a declared film row's words (each row reads the words it declares); `shot` the length of a shot line that names none. A line's own word wins, a section's over the header's.
+
+```
+defaults cut fade 0.3s
+defaults voice by narrator at 0.35s
+defaults title style line place top
+defaults shot 2.069s
+
+shot open
+  film clip open.mp4
+  voice "Every story starts somewhere."
+  title "*Once*"
+```
+
+### Beats on spoken words
+
+An `at` in quotes is words a voice of the shot says: the moment it starts saying them, and a signed time glued after it (`"the coin"+0.2s`). A title, an sfx, a shake, a flash, a layer's `at` and `until`, and a voice after another all take one; in a stage's expression, `said("the coin")` is the same second. Each voice is heard once by ElevenLabs Scribe, its words' times kept by its sound's bytes, so a file holds no second measured by hand and a new take moves every beat with it. `rvlib-montage check` says the beats it can place from the words already heard; the build hears the rest.
+
+```
+shot found 6s
+  film stage paper #fad28c
+  voice file takes/found.wav clean
+  layer stamp "FOUND" pos 960,540 in slam 0.14s at "under the binder"
+  sfx stamp at "under the binder"
+  title "the *coin*" at "the coin"+0.2s
+```
+
+### Sound effects
+
+`sfx <name>` plays a sound by its name: the project's own (`sounds` of `montage.config.ts`: a file, a prompt made on the GPU box, or a built-in sound moved in pitch), else one of the built-in sounds, drawn by the engine itself with no file and no network. `every <time> times <n>` plays it n times, a run of pops in one line. A line's `seed` draws a built-in sound's noise another way.
+
+| sound | what it is |
+|---|---|
+| `pop` | a short round pop, a bubble or a thing that appears |
+| `click` | a dry click, a button pressed |
+| `tick` | a clock's tick |
+| `ding` | a bright bell, one note |
+| `boing` | a spring: a wobbling note that settles |
+| `whoosh` | air rushing past, a thing flying by |
+| `swoosh` | a quick, high whoosh, a swipe |
+| `sparkle` | a shower of tiny high chimes, magic or a find |
+| `stamp` | a rubber stamp slammed on paper: a thump and a slap |
+| `kaching` | a till: a mechanical clack, then a bright ching |
+| `applause` | a crowd clapping, about two seconds |
+| `alarm` | an alarm clock ringing, about a second |
 
 ### The score
 
@@ -704,6 +754,8 @@ Every line works with Bun and ffmpeg alone, except:
 | a brand, its styles, a logo, voices | `montage.config.ts` (Project config), or a host |
 | `sfx "<prompt>"`, `music "<prompt>"`, a designed or cloned voice | comfy-ts on the PATH and the module folder `montage.config.ts` names (`comfy`) |
 | a voice by ElevenLabs | `ELEVENLABS_API_KEY`, or the `elevenKey` argv of `montage.config.ts` |
+| an `at` on spoken words, `said("…")` | its voices heard once by ElevenLabs Scribe (its key, as a voice's), each kept by its sound's bytes |
+| `layer cutout … lift` | comfy-ts on the PATH and the module `cutout` of the comfy-ts folder `montage.config.ts` names (`comfy`) |
 | a `.mid` file, a `gm:` track | `fluidsynth` and the GeneralUser GS soundfont in `~/.local/share/soundfonts/` (`SK_SOUNDFONT` names another) |
 | `font "<family>"` | the network once: Google Fonts, kept in `~/.cache/rvlib-montage/fonts` (`MONTAGE_FONT_CACHE` names another) |
 <!-- /language -->
@@ -766,6 +818,7 @@ A repo plugs its own words in with one unit, `trailer({ sound, stamp, check, tak
 | `elevenKey` | the argv that prints the ElevenLabs key (`ELEVENLABS_API_KEY` wins) |
 | `voice` | the voice every `voice "<line>"` reads: `{ eleven }`, `{ clone }`, `{ design }` or `{ record }` |
 | `voices` | more voices by name, for `voice "<line>" by <name>` |
+| `sounds` | sound effects by name, for `sfx <name>`: a file, `{ file }`, `{ prompt, seconds?, hit?, seed? }` made on the GPU box, or `{ synth, pitch?, seed? }` a built-in sound moved in pitch; over a built-in sound of the same name |
 <!-- /embedding -->
 
 ## Links

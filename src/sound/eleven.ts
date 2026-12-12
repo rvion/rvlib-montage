@@ -81,6 +81,19 @@ export async function elevenHear(key: string, clip: Uint8Array<ArrayBuffer>, lan
     return { text: ((await r.json()) as { text?: string }).text?.trim() ?? '' }
 }
 
+/** a clip's words with their times (Scribe, word timestamps), the gaps and sound events left out */
+export async function elevenWords(key: string, clip: Uint8Array<ArrayBuffer>, lang: string): Promise<{ word: string; start: number; end: number }[]> {
+    const form = new FormData()
+    form.append('model_id', SCRIBE_MODEL)
+    if (lang !== 'auto') form.append('language_code', lang)
+    form.append('tag_audio_events', 'false')
+    form.append('timestamps_granularity', 'word')
+    form.append('file', new Blob([clip]), 'clip')
+    const r = await ok(await call(`${API}/v1/speech-to-text`, { method: 'POST', headers: { 'xi-api-key': key }, body: form }, 'speech to text'), 'speech to text')
+    const words = ((await r.json()) as { words?: { text: string; type?: string; start?: number; end?: number }[] }).words ?? []
+    return words.filter((w) => (w.type ?? 'word') === 'word' && typeof w.start === 'number').map((w) => ({ word: w.text.trim(), start: w.start!, end: w.end ?? w.start! }))
+}
+
 /** the live speech to text model: words while he speaks, billed by the second of sound sent */
 export const SCRIBE_LIVE_MODEL = 'scribe_v2_realtime'
 

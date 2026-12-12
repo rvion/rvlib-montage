@@ -1,4 +1,4 @@
-import { type Layer, LayerError, layerLine } from './layer.ts'
+import { type Layer, LayerError, layerExprs, layerLine, SAID_CALL } from './layer.ts'
 import { type Wrap, WrapError, wrapLine, wrapViewport } from './wrap.ts'
 import { MOVES, type Move, type MoveKind } from './motion.ts'
 import { type LineWord, type Moment, slotText, type Typed, typedFilm, type Words } from './words.ts'
@@ -98,7 +98,8 @@ export type Film =
     /** a video file; `recording`: a take of the screen recorder (`film recording <name>`), its file found at load */
     | { kind: 'clip'; line: number; path: string; recording?: string }
     | { kind: 'image'; line: number; path: string }
-    | { kind: 'card'; line: number }
+    /** `color`: a flat field of that colour in place of the brand's ground */
+    | { kind: 'card'; line: number; color?: string }
     /** any command that writes the take at `{out}`; `still`: it writes an image, held for the shot; `reads`: the files
      *  the command reads, their content part of the take's key */
     | { kind: 'run'; line: number; cmd: string; still?: true; reads?: string[] }
@@ -450,7 +451,27 @@ export interface Shot {
     layers?: Layer[]
     /** the envelope the shot is shown in (`wrap`, wrap.ts) */
     wrap?: Wrap
+    /** the moments on words its voices say, placed once they are heard (sound/word-times.ts) */
+    beats?: Beat[]
 }
+
+/** a moment on words a voice of the shot says (`at "<words>"`): the value its path names on the shot (`['titles', 0,
+ *  'at']`) is set to the second the words start, plus `offset`; `expr`: a layer's expressions read it as
+ *  `said("<words>")` */
+export interface Beat {
+    line: number
+    said: string
+    offset: number
+    into: (string | number)[]
+    expr?: true
+}
+
+/** the lines a `defaults` line gives words to: `film` a declared film row's words, `shot` the length of a shot line
+ *  that names none */
+export const DEFAULT_LINES = ['film', 'cut', 'title', 'voice', 'sfx', 'shot'] as const
+export type DefaultLine = (typeof DEFAULT_LINES)[number]
+/** the words each kind of line starts from, in the order written; a line's own word wins */
+export type Defaults = Partial<Record<DefaultLine, Word[]>>
 
 /** the tempo a line counts bars and beats in */
 export interface Clock {
@@ -480,6 +501,8 @@ export interface Section {
     marks: Mark[]
     /** `defaults <words>`: what every declared film line of the section starts from */
     defaults?: Word[]
+    /** `defaults <line> <words>`: what each kind of line of the section's shots starts from */
+    given?: Defaults
     /** its drum letters over the score's */
     drums: Record<string, string>
     plays: Play[]
@@ -558,6 +581,8 @@ export interface Trailer {
     /** the music variants the file names, and the one it was read as (null: it names none) */
     variants: string[]
     variant: string | null
+    /** the header's `defaults <line> <words>`: what each kind of line of every shot starts from */
+    defaults?: Defaults
 }
 
 export interface TrailerError {
@@ -570,6 +595,8 @@ interface Word {
     quoted: boolean
     /** an option line's word keeps its own line */
     line?: number
+    /** a time glued after a closing quote, `"<words>"+0.2s`: a beat's offset from the word */
+    tail?: string
 }
 
 /** a line's words: a quoted run is one word (quoted), `#` outside quotes ends the line. Only double quotes quote, as in
@@ -610,8 +637,10 @@ export function tokens(line: string): { words: Word[] } | { error: string } {
         if (c === '"') {
             const end = line.indexOf('"', i + 1)
             if (end < 0) return { error: 'a quote is not closed' }
-            words.push({ text: line.slice(i + 1, end), quoted: true })
-            i = end + 1
+            // a signed time glued to the closing quote is the beat's offset: `at "the coin"+0.2s`
+            const tail = /^[+-]\d[^\s"#]*/.exec(line.slice(end + 1))?.[0]
+            words.push({ text: line.slice(i + 1, end), quoted: true, ...(tail ? { tail } : {}) })
+            i = end + 1 + (tail?.length ?? 0)
             continue
         }
         let j = i
@@ -671,8 +700,24 @@ interface MarkAt {
     offset: number
 }
 
-/** an `at`: a time, or a section or mark with an offset (`drop`, `drop-1beat`, `title+0.5s`) */
-const when = (w: Word | undefined, k: string): number | MarkAt => {
+/** a moment on words a voice of the shot says, and a time from them (`"the coin"+0.2s`) */
+interface SaidAt {
+    said: string
+    offset: number
+}
+
+/** a quoted word as a beat: its words, and the signed time glued after it */
+const saidAt = (w: Word, k: string): SaidAt => {
+    if (w.text.trim() === '') return bad(`${k}: the words in quotes are empty`)
+    const sign = w.tail?.[0] === '-' ? -1 : 1
+    const off = w.tail ? (parseTime(w.tail.slice(1), clock) ?? bad(`${k}: ${w.tail} after "${w.text}" is no time (${TIMES})`)) : 0
+    return { said: w.text, offset: sign * off }
+}
+
+/** an `at`: a time, a section or mark with an offset (`drop`, `drop-1beat`, `title+0.5s`), or words a voice of the
+ *  shot says (`"the coin"`, `"the coin"+0.2s`) */
+const when = (w: Word | undefined, k: string): number | MarkAt | SaidAt => {
+    if (w?.quoted) return saidAt(w, k)
     const m = w && !w.quoted ? new RegExp(`^(${MOMENT})(?:([+-])(\\d.*))?$`).exec(w.text) : null
     if (!m) return time(k, w)
     const off = m[3] === undefined ? 0 : (parseTime(m[3], clock) ?? bad(`${k}: ${m[3]} after ${m[1]} is no time (${TIMES})`))
@@ -690,11 +735,13 @@ const word = (what: string, w: Word | undefined, re = /^[a-z0-9][a-z0-9:_.,=+-]*
 const quoted = (what: string, w: Word | undefined): string => {
     if (!w || !w.quoted) return bad(`${what} wants a quoted text${w ? `, got ${w.text}` : ''}`)
     if (w.text.trim() === '') return bad(`${what}: the text is empty`)
+    if (w.tail) return bad(`${what}: "${w.text}"${w.tail}: a time glued to a quote is a beat's, for an at`)
     return w.text
 }
 /** a file path or an id, bare or quoted */
 const pathWord = (what: string, w: Word | undefined): string => {
     if (!w || w.text.trim() === '' || (!w.quoted && /\s/.test(w.text))) return bad(`${what} wants a file${w ? `, got ${w.text}` : ''}`)
+    if (w.tail) return bad(`${what}: "${w.text}"${w.tail}: a time glued to a quote is a beat's, for an at`)
     return w.text
 }
 
@@ -771,12 +818,14 @@ const TITLE_WORDS: Record<string, (w: Word | undefined, k: string) => unknown> =
 
 /** a title's words, in order, each `+<preset>` in place; `in` and `out` take a move and, when the next word is a
  *  time, its length. A word the line itself writes twice is an error; a preset's word gives way to a later one */
-function readTitleWords(raw: Word[], presets: ReadonlyMap<string, Word[]>, what = 'title'): Record<string, unknown> {
+function readTitleWords(raw: Word[], presets: ReadonlyMap<string, Word[]>, what = 'title', under: readonly Word[] = []): Record<string, unknown> {
     type Own = Word & { own?: true }
-    const words: Own[] = raw.flatMap((w): Own[] => {
-        if (w.quoted || !/^\+[a-z][a-z0-9-]*$/.test(w.text)) return [{ ...w, own: true }]
+    const expand = (w: Word, own: boolean): Own[] => {
+        if (w.quoted || !/^\+[a-z][a-z0-9-]*$/.test(w.text)) return [own ? { ...w, own: true } : w]
         return presets.get(w.text.slice(1)) ?? bad(`${what}: no preset ${w.text.slice(1)} (preset <name> <words> in the header${presets.size ? `: ${[...presets.keys()].join(', ')}` : ''})`)
-    })
+    }
+    // the defaults first, as a preset's words: the line's own words win
+    const words: Own[] = [...under.flatMap((w) => expand(w, false)), ...raw.flatMap((w) => expand(w, true))]
     const values: Record<string, unknown> = {}
     const written = new Set<string>()
     for (let i = 0; i < words.length; i++) {
@@ -882,6 +931,30 @@ function pairs(
     return out
 }
 
+/** a line's pairs over its defaults: the defaults' words this line's form takes (a `by` is no recorded file's), then
+ *  its own words, which win */
+function pairsUnder(
+    what: string,
+    rest: Word[],
+    valued: Record<string, (w: Word | undefined, key: string) => unknown>,
+    flags: readonly string[],
+    under: readonly Word[],
+): Record<string, unknown> {
+    if (under.length === 0) return pairs(what, rest, valued, flags)
+    const kept: Word[] = []
+    for (let i = 0; i < under.length; i++) {
+        const k = under[i]!
+        if (flags.includes(k.text)) kept.push(k)
+        else if (valued[k.text]) kept.push(k, under[++i]!)
+        // a word of the kind this form does not take: a flag of the kind alone, else a key and its value
+        else if (!LINE_FLAGS.includes(k.text)) i++
+    }
+    return { ...pairs(`${what} (its defaults, line ${under[0]!.line})`, kept, valued, flags), ...pairs(what, rest, valued, flags) }
+}
+
+/** the flags a defaults line may give a line, across its forms */
+const LINE_FLAGS = ['clean', 'hit']
+
 /** the film row a line's words start with: the longest row path at their head */
 export function verbOf(words: readonly string[], verbs: readonly FilmVerb[]): FilmVerb | null {
     let best: FilmVerb | null = null
@@ -898,7 +971,12 @@ const filmWords = (verbs: readonly FilmVerb[] | null): string =>
  *  CLI (its `clip <scene>` row), else the core kind's error */
 /** what a film line of a declared row reads past its words: its section's defaults, the header's presets, a time */
 interface FilmContext {
+    /** its section's film defaults */
     defaults: Word[]
+    /** the header's film defaults: each row reads the words it declares */
+    wide: Word[]
+    /** a row read some of the header's film defaults */
+    wideRead: () => void
     presets: ReadonlyMap<string, Word[]>
     time: (text: string) => Moment | null
     /** a slot that waits on a moment, resolved once the shots have landed */
@@ -947,7 +1025,7 @@ function pageFilm(ws: Word[], line: number, c: FilmContext): Extract<Film, { kin
             else if (!rest[++i]) bad(`film page ${k.text} wants a value`)
         }
     const at2 = (w: Word): LineWord => ({ text: w.text, quoted: w.quoted, line: w.line ?? line })
-    const typed = typedFilm(['page'], words, rest.map(at2), c.pageWords ? c.defaults.map(at2) : [], c.time)
+    const typed = typedFilm(['page'], words, rest.map(at2), c.pageWords ? underRow(c, words).map(at2) : [], c.time)
     c.errors.push(...typed.errors)
     const f: Extract<Film, { kind: 'page' }> = {
         kind: 'page',
@@ -963,6 +1041,23 @@ function pageFilm(ws: Word[], line: number, c: FilmContext): Extract<Film, { kin
     // the query's slots sit one word to the left of the typed argv's (its `page` path word dropped)
     for (const slot of typed.times) c.later({ argv: f.query }, { ...slot, index: slot.index - 1 })
     return f
+}
+
+/** the defaults a declared row starts from: the header's words it declares (a word it does not take is another row's,
+ *  dropped with its value), then its section's, every one of which it must take; a section's key wins over the header's */
+function underRow(c: FilmContext, declared: Words): Word[] {
+    const keyed = (w: Word | undefined): boolean => !!w && !w.quoted && declared[w.text] !== undefined && declared[w.text]!.arg === undefined
+    const own = new Set(c.defaults.filter(keyed).map((w) => w.text))
+    const wide: Word[] = []
+    for (let i = 0; i < c.wide.length; i++) {
+        const k = c.wide[i]!
+        const flag = keyed(k) && declared[k.text]!.type === 'flag'
+        const value = flag ? [] : c.wide[i + 1] && !keyed(c.wide[i + 1]) ? [c.wide[i + 1]!] : []
+        i += value.length
+        if (keyed(k) && !own.has(k.text)) wide.push(k, ...value)
+    }
+    if (wide.length > 0) c.wideRead()
+    return [...wide, ...c.defaults]
 }
 
 function filmLine(raw: Word[], line: number, verbs: readonly FilmVerb[] | null, c?: FilmContext): Film {
@@ -983,7 +1078,7 @@ function filmLine(raw: Word[], line: number, verbs: readonly FilmVerb[] | null, 
     const marks = { ...(v.version !== undefined ? { version: v.version } : {}), ...(v.length ? { length: v.length } : {}), ...(v.stamp ? { stamp: v.stamp } : {}) }
     if (!v.words || !c) return { kind: 'cli', line, argv, output: v.film, ...marks }
     const at = (w: Word): LineWord => ({ text: w.text, quoted: w.quoted, line: w.line ?? line })
-    const typed = typedFilm(v.path, v.words, ws.slice(v.path.length).map(at), c.defaults.map(at), c.time)
+    const typed = typedFilm(v.path, v.words, ws.slice(v.path.length).map(at), underRow(c, v.words).map(at), c.time)
     c.errors.push(...typed.errors)
     const f: Extract<Film, { kind: 'cli' }> = { kind: 'cli', line, argv: typed.argv, output: v.film, typed: true, ...(typed.files.length ? { files: typed.files } : {}), ...marks }
     for (const slot of typed.times) c.later(f, slot)
@@ -1019,9 +1114,12 @@ function coreFilm(kind: string, ws: Word[], line: number): Film {
             pairs(`film image ${path}`, ws.slice(2), {})
             return { kind, line, path }
         }
-        case 'card':
-            pairs('film card', ws.slice(1), {})
-            return { kind, line }
+        case 'card': {
+            // a colour alone: the card a flat field of it, the brand's ground left aside
+            const c = ws[1] && !ws[1].quoted && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(ws[1].text) ? ws[1].text : null
+            pairs('film card', ws.slice(c ? 2 : 1), {})
+            return { kind, line, ...(c ? { color: c } : {}) }
+        }
         case 'run': {
             const cmd = quoted('film run', ws[1])
             if (!cmd.includes('{out}')) bad('film run wants {out} in its command: the file the command writes the take to')
@@ -1101,6 +1199,19 @@ function coreFilm(kind: string, ws: Word[], line: number): Film {
 const volume = (w: Word | undefined, k: string) => num(k, w, 0, 4)
 const at = (w: Word | undefined, k: string) => time(k, w)
 
+/** a cut's words, `<kind> [<time>]`: a shot's `cut` line, or a `defaults cut` line */
+function cutOf(rest: Word[]): { kind: CutKind; seconds: number } {
+    const k = word('cut', rest[0])
+    if (!(CUT_KINDS as readonly string[]).includes(k)) bad(`cut: unknown kind ${k} (${CUT_KINDS.join(', ')})`)
+    const seconds = k === 'hard' ? 0 : rest[1] ? time(`cut ${k}`, rest[1]) : (CUT_SECONDS[k as CutKind] ?? DEFAULT_CUT_S)
+    if (k === 'hard' && rest[1]) bad('cut hard takes no time')
+    if (rest.length > 2) bad(`cut ${k}: unknown word ${rest[2]?.text}`)
+    return { kind: k as CutKind, seconds }
+}
+
+/** how many times an sfx plays with `every` */
+const SFX_TIMES_MAX = 500
+
 /** a music cue that is silence */
 export const NO_MUSIC = 'none'
 
@@ -1133,6 +1244,21 @@ const seedWord = (w: Word | undefined, k: string): number => {
     return Number.isInteger(v) ? v : bad(`${k} wants a whole number, got ${w?.text}`)
 }
 const byWord = (w: Word | undefined, k: string): string => word(k, w, /^[a-zA-Z0-9][a-zA-Z0-9:_./-]*$/)
+
+/** an sfx's words */
+const SFX_WORDS: Record<string, (w: Word | undefined, key: string) => unknown> = {
+    at: when,
+    volume,
+    for: at,
+    seed: seedWord,
+    every: at,
+    times: (w, k) => {
+        const v = num(k, w, 2, SFX_TIMES_MAX)
+        return Number.isInteger(v) ? v : bad(`${k} wants a whole number from 2 to ${SFX_TIMES_MAX}, got ${w?.text}`)
+    },
+}
+/** a voice's words, across its forms: a made line takes `by` and `seed`, a recorded file `from` and `to` */
+const VOICE_WORDS: Record<string, (w: Word | undefined, key: string) => unknown> = { at: when, volume, by: byWord, seed: seedWord, from: at, to: at }
 
 function musicLine(raw: Word[], n: number, opening = false): Music {
     const r = soundRun('music', raw)
@@ -1296,11 +1422,26 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
     let current: Section | null = null
     /** the `at`s that name a mark, set once every shot has landed */
     const refs: { line: number; shot: Shot; ref: MarkAt; set: (at: number) => void }[] = []
-    const landAt = (v: unknown, line: number, s: Shot, set: (at: number) => void): number => {
-        if (typeof v !== 'object' || v === null) return (v as number | undefined) ?? 0
-        refs.push({ line, shot: s, ref: v as MarkAt, set })
-        return 0
+    /** an `at` as a number now: a time as it is, a mark set once the shots have landed, words of a voice set once it is
+     *  heard (`into` the path of the value on the shot, `plus` added to its moment) */
+    const landAt = (v: unknown, line: number, s: Shot, set: (at: number) => void, into: (string | number)[], plus = 0): number => {
+        if (typeof v !== 'object' || v === null) return ((v as number | undefined) ?? 0) + plus
+        if ('said' in v) {
+            const b = v as SaidAt
+            ;(s.beats ??= []).push({ line, said: b.said, offset: b.offset + plus, into })
+            return 0
+        }
+        refs.push({ line, shot: s, ref: v as MarkAt, set: (at) => set(at + plus) })
+        return plus
     }
+    /** the words each kind of line starts from where it stands: the header's, then its section's */
+    const under = (k: DefaultLine): Word[] => [...(t.defaults?.[k] ?? []), ...(current?.given?.[k] ?? [])]
+    /** the section in scope when each shot opened: its defaults' cut is laid once every line is read */
+    const scopeOf = new Map<Shot, Section | null>()
+    /** the header's film defaults, read by some declared film row */
+    let headerFilmRead = false
+    /** each `defaults cut` line read at its own clock, by the defaults it belongs to */
+    const cutGiven = new Map<Defaults, Cut>()
     clock = null
     const pre = scoreLines(text)
     errors.push(...pre.errors)
@@ -1384,10 +1525,26 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                 continue
             }
             if (head.text === 'defaults') {
-                const sec = current ?? bad('defaults are the film words of a section: write it under one')
-                if (sec.defaults) bad(`section ${sec.name} already has its defaults`)
-                if (rest.length === 0) bad('defaults wants film words: defaults <word> <value> …')
-                sec.defaults = rest.map((w) => ({ ...w, line: n }))
+                // the header's for every shot, a section's for its own; `defaults <words>` under a section is its film words
+                const sec = current
+                if (!sec && shot !== null) bad('defaults gives words to the lines after it: write it in the header, or under a section')
+                const named = rest[0] && !rest[0].quoted && (DEFAULT_LINES as readonly string[]).includes(rest[0].text) ? (rest[0].text as DefaultLine) : null
+                if (!named && !sec) bad(`defaults <line> <words>: the line is one of ${DEFAULT_LINES.join(', ')} (defaults cut fade 0.3s)`)
+                const kind = named ?? 'film'
+                const words = (named ? rest.slice(1) : rest).map((w) => ({ ...w, line: n }))
+                const into = sec ? (sec.given ??= {}) : (t.defaults ??= {})
+                if (into[kind]) bad(`${sec ? `section ${sec.name}` : 'the header'} already has its ${kind} defaults`)
+                if (words.length === 0) bad(`defaults ${kind} wants words: defaults ${kind} ${kind === 'shot' ? '<length>' : kind === 'cut' ? '<kind> [<time>]' : '<word> <value> …'}`)
+                // read once here, so a wrong word is said at its own line
+                if (kind === 'cut') cutGiven.set(into, { line: n, ...cutOf(words) })
+                else if (kind === 'shot') {
+                    if (words.length > 1) bad(`defaults shot <length>: the length a shot line that names none takes, got ${words.map((w) => w.text).join(' ')}`)
+                    if (time('defaults shot', words[0]) <= 0) bad('defaults shot: its length must be above 0')
+                } else if (kind === 'title') readTitleWords([], presets, 'defaults title', words)
+                else if (kind === 'sfx') pairs('defaults sfx', words, SFX_WORDS, ['hit'])
+                else if (kind === 'voice') pairs('defaults voice', words, VOICE_WORDS, ['clean'])
+                into[kind] = words
+                if (kind === 'film' && sec) sec.defaults = words
                 continue
             }
             if (head.text === 'mark') {
@@ -1422,13 +1579,23 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                 t.shots.push(open)
                 const name = word('shot', rest[0], /^[a-z0-9][a-z0-9-]*$/)
                 if ([...t.shots, ...t.footage].some((s) => s !== open && s.name === name)) bad(`shot ${name} is already a shot or footage of this file`)
-                const length = time(`shot ${name}`, rest[1])
+                // no length: the section it opens, else the `defaults shot` length where it stands
+                const opens = pending ? t.sections.find((x) => x.name === pending!.name) : undefined
+                const given = under('shot')
+                const length = rest[1]
+                    ? time(`shot ${name}`, rest[1])
+                    : opens
+                      ? opens.seconds
+                      : given.length
+                        ? time('defaults shot', given.at(-1))
+                        : bad(`shot ${name} wants its length (shot ${name} 3s): a shot that opens a section takes the section's, and \`defaults shot <length>\` gives every other one`)
                 if (length <= 0) bad(`shot ${name}: its length must be above 0`)
-                if (rest.length > 2) bad(`shot ${name} ${rest[1]?.text}: unknown word ${rest[2]?.text} (a shot line is shot <name> <length>)`)
+                if (rest.length > 2) bad(`shot ${name} ${rest[1]?.text}: unknown word ${rest[2]?.text} (a shot line is shot <name> [<length>])`)
                 open.name = name
                 open.length = length
                 if (pending) open.section = pending
                 pending = null
+                scopeOf.set(open, current)
                 delete open.broken
                 continue
             }
@@ -1653,6 +1820,8 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                         }
                         const f = (s.film = filmLine([...rest.map((w) => ({ ...w, line: n })), ...more], n, verbs, {
                             defaults: s.offcut ? [] : (current?.defaults ?? []),
+                            wide: s.offcut ? [] : (t.defaults?.film ?? []),
+                            wideRead: () => void (headerFilmRead = true),
                             presets,
                             time: momentWord,
                             later: (film, slot) => slots.push({ shot: s, film, slot }),
@@ -1672,7 +1841,7 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                     break
                 case 'title': {
                     const text = quoted('title', rest[0])
-                    const p = readTitleWords(rest.slice(1), presets)
+                    const p = readTitleWords(rest.slice(1), presets, 'title', under('title'))
                     const st = p.style === undefined ? 'caption' : word('title style', { text: p.style as string, quoted: false }, /^[a-z][a-z0-9-]*$/)
                     const ti: Title = {
                         line: n,
@@ -1691,7 +1860,7 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                     if (!ti.named) logoOnly(ti.style, fx)
                     if (Object.keys(fx).length > 0) ti.fx = fx
                     if (ti.knock !== undefined && ti.out) bad('title: knock is its exit, give out or knock, not both')
-                    ti.at = landAt(p.at, n, s, (v) => (ti.at = v))
+                    ti.at = landAt(p.at, n, s, (v) => (ti.at = v), ['titles', s.titles.length, 'at'])
                     if (ti.knock !== undefined && (ti.knock <= ti.at || (ti.for !== null && ti.knock >= ti.at + ti.for)))
                         bad(`title knock ${ti.knock}s: inside the title's own span, after its at`)
                     s.titles.push(ti)
@@ -1711,7 +1880,7 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                     const every = (p.every as number | undefined) ?? bad('progress wants every <time>: how long each step stands')
                     names.forEach((text, k) => {
                         const ti: Title = { line: n, text, at: 0, for: every, style: 'progress', step: { i: k + 1, n: names.length }, ...(p.place ? { place: p.place as 'top' | 'bottom' } : {}) }
-                        ti.at = landAt(p.at, n, s, (v) => (ti.at = v + k * every)) + k * every
+                        ti.at = landAt(p.at, n, s, (v) => (ti.at = v), ['titles', s.titles.length, 'at'], k * every)
                         s.titles.push(ti)
                     })
                     break
@@ -1721,33 +1890,33 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                     const words = r ? r.rest : rest.slice(1)
                     const prompt = !r && rest[0]?.quoted === true
                     const id = r ? 'run' : prompt ? quoted('sfx', rest[0]) : pathWord('sfx', rest[0])
-                    const p = pairs(`sfx ${r ? 'run' : id}`, words, { at: when, volume, for: at, seed: seedWord }, ['hit'])
-                    const x: Sfx = { line: n, id, ...(prompt ? { prompt: true as const } : {}), ...(r ? { run: r.run } : {}), ...genOf(p), at: 0, volume: (p.volume as number) ?? 1 }
-                    x.at = landAt(p.at, n, s, (v) => (x.at = v))
-                    s.sfx.push(x)
+                    const p = pairsUnder(`sfx ${r ? 'run' : id}`, words, SFX_WORDS, ['hit'], under('sfx'))
+                    if ((p.every === undefined) !== (p.times === undefined)) bad(`sfx ${r ? 'run' : id}: every and times go together, the time between two plays and how many (every 0.15s times 3)`)
+                    // `every … times n`: n plays, each `every` after the one before
+                    const plays = (p.times as number | undefined) ?? 1
+                    for (let k = 0; k < plays; k++) {
+                        const x: Sfx = { line: n, id, ...(prompt ? { prompt: true as const } : {}), ...(r ? { run: r.run } : {}), ...genOf(p), at: 0, volume: (p.volume as number) ?? 1 }
+                        x.at = landAt(p.at, n, s, (v) => (x.at = v), ['sfx', s.sfx.length, 'at'], k * ((p.every as number | undefined) ?? 0))
+                        s.sfx.push(x)
+                    }
                     break
                 }
                 case 'voice': {
                     const r = soundRun('voice', rest)
                     const fileForm = !r && rest[0] && !rest[0].quoted && rest[0].text === 'file'
                     const src = r ? { run: r.run } : fileForm ? { file: pathWord('voice file', rest[1]) } : { text: quoted('voice', rest[0]) }
-                    const p = pairs('voice', r ? r.rest : rest.slice(fileForm ? 2 : 1), { at: when, volume, ...(fileForm || r ? {} : { by: byWord, seed: seedWord }), ...(fileForm ? { from: at, to: at } : {}) }, fileForm ? ['clean'] : [])
+                    const p = pairsUnder('voice', r ? r.rest : rest.slice(fileForm ? 2 : 1), { at: when, volume, ...(fileForm || r ? {} : { by: byWord, seed: seedWord }), ...(fileForm ? { from: at, to: at } : {}) }, fileForm ? ['clean'] : [], under('voice'))
                     if ((p.from !== undefined || p.to !== undefined) && !p.clean) bad('voice file: from and to are the part a clean take keeps: write clean too')
                     if (p.from !== undefined && p.to !== undefined && (p.to as number) <= (p.from as number)) bad('voice file: to must come after from')
                     const clean = p.clean ? { clean: { from: (p.from as number) ?? 0, to: (p.to as number) ?? null } } : {}
                     const v: Voice = { line: n, ...src, ...clean, ...genOf(p), at: 0, volume: (p.volume as number) ?? 1 }
-                    v.at = landAt(p.at, n, s, (x) => (v.at = x))
+                    v.at = landAt(p.at, n, s, (x) => (v.at = x), ['voices', s.voices.length, 'at'])
                     s.voices.push(v)
                     break
                 }
                 case 'cut': {
                     if (s.cut.line !== s.line) bad(`shot ${s.name} already cuts on line ${s.cut.line}`)
-                    const k = word('cut', rest[0])
-                    if (!(CUT_KINDS as readonly string[]).includes(k)) bad(`cut: unknown kind ${k} (${CUT_KINDS.join(', ')})`)
-                    const seconds = k === 'hard' ? 0 : rest[1] ? time(`cut ${k}`, rest[1]) : (CUT_SECONDS[k as CutKind] ?? DEFAULT_CUT_S)
-                    if (k === 'hard' && rest[1]) bad('cut hard takes no time')
-                    if (rest.length > 2) bad(`cut ${k}: unknown word ${rest[2]?.text}`)
-                    s.cut = { line: n, kind: k as CutKind, seconds }
+                    s.cut = { line: n, ...cutOf(rest) }
                     break
                 }
                 case 'music': {
@@ -1791,14 +1960,14 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                 case 'shake': {
                     const p = pairs('shake', rest, { at: when, for: at, strength: (w, k) => num(k, w, 0.2, 3) })
                     const x: Shake = { line: n, at: 0, for: (p.for as number) ?? 0.4, strength: (p.strength as number) ?? 1 }
-                    x.at = landAt(p.at, n, s, (v) => (x.at = v))
+                    x.at = landAt(p.at, n, s, (v) => (x.at = v), ['shakes', s.shakes.length, 'at'])
                     s.shakes.push(x)
                     break
                 }
                 case 'flash': {
                     const p = pairs('flash', rest, { at: when, for: at })
                     const x: Flash = { line: n, at: 0, for: (p.for as number) ?? 0.25 }
-                    x.at = landAt(p.at, n, s, (v) => (x.at = v))
+                    x.at = landAt(p.at, n, s, (v) => (x.at = v), ['flashes', s.flashes.length, 'at'])
                     s.flashes.push(x)
                     break
                 }
@@ -1814,7 +1983,17 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                 }
                 case 'layer': {
                     try {
-                        ;(s.layers ??= []).push(layerLine(expandPresets(rest, n, presets), n, (what, w) => time(what, w as Word | undefined)))
+                        const i = (s.layers ??= []).length
+                        // a quoted at or until is words a voice of the shot says: placed once it is heard
+                        const l = layerLine(expandPresets(rest, n, presets), n, (what, w, beat) => {
+                            if (!beat || !w?.quoted) return time(what, w as Word | undefined)
+                            landAt(saidAt(w as Word, what), n, s, () => undefined, ['layers', i, beat])
+                            return 0
+                        })
+                        s.layers.push(l)
+                        // `said("<words>")` in an expression: the second the words start, set once heard
+                        const said = new Set(layerExprs(l).flatMap((e) => [...e.expr.matchAll(SAID_CALL)].map((m) => (m[1] ?? m[2])!)))
+                        for (const words of said) (s.beats ??= []).push({ line: n, said: words, offset: 0, into: ['layers', i], expr: true })
                     } catch (e) {
                         if (e instanceof LayerError) bad(e.message)
                         throw e
@@ -1864,6 +2043,15 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
         for (const l of s.layers ?? []) if (l.on && !names.has(l.on)) errors.push({ line: l.line, message: `layer on ${l.on}: no layer of shot ${s.name} is named ${l.on}` })
     }
     if (t.score && t.sections.length === 0) errors.push({ line: t.score.line, message: 'the score has no section: section <name> <length> under the header, its plays under it' })
+    // a shot with no cut line takes the cut its section's defaults give, else the header's; the last shot only a cut
+    // the cut may end on, else it ends hard as before
+    t.shots.forEach((s, i) => {
+        if (s.cut.line !== s.line) return
+        const given = cutGiven.get(scopeOf.get(s)?.given ?? {}) ?? (t.defaults ? cutGiven.get(t.defaults) : undefined)
+        if (!given || (i === t.shots.length - 1 && given.seconds > 0 && !['fade', 'dip-black', 'dip-white'].includes(given.kind))) return
+        s.cut = { ...given }
+    })
+    if (t.defaults?.film && !headerFilmRead) errors.push({ line: t.defaults.film[0]!.line ?? 1, message: 'defaults film: no film line of this cut is a declared row that takes these words (a core film reads none)' })
     if (t.cutsKeepTime) keepCutsInTime(t)
     errors.push(...landShots(t))
     if (t.endcard?.file && upright(t)) errors.push({ line: t.endcard.line, message: "endcard: an upright short has no end screen on YouTube, so no end image: write the start image alone" })
