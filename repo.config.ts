@@ -1,7 +1,7 @@
 import { defineRepo } from 'rvlib-shipkit/src/repo-config.ts'
 
 export default defineRepo({
-    identity: { colorLight: '#a51d4d', colorDark: '#e7749c' },
+    identity: { colorLight: '#0f8f8c', colorDark: '#3fd3cd' },
     name: 'rvlib-montage',
     speaksAs: 'rvion',
     visibility: 'public',
