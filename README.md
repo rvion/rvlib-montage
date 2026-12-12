@@ -50,7 +50,7 @@ Each build also writes a strip, the middle frame of each shot on one picture, so
 <tr>
 <td width="50%" valign="top">
 <img src="docs/readme/stage.webp" alt="a paper cut out of a person with a name badge, a speech bubble, a DONE stamp and confetti, on rays" /><br/>
-<b>Draw a shot.</b> <code>film stage</code> puts paper cut outs, labels, stamps, bubbles, badges, notes, rays and confetti on a ground, each with its place and its motion. A value can be a <code>{TypeScript}</code> expression over the time. <a href="#the-stage">The stage</a>
+<b>Draw a shot.</b> <code>film stage</code> puts paper cut outs, labels, stamps, bubbles, badges, notes, rays and confetti on a ground, each with its place and its motion. <code>layer cutout photo.jpg lift</code> lifts the subject out of any photo first. A value can be a <code>{TypeScript}</code> expression over the time. <a href="#the-stage">The stage</a>
 </td>
 <td width="50%" valign="top">
 <img src="docs/readme/terminal.webp" alt="a terminal window: cat of a .trailer, then rvlib-montage check prints the timeline" /><br/>
@@ -75,9 +75,12 @@ Each build also writes a strip, the middle frame of each shot on one picture, so
 <td width="50%" valign="top">
 
 ```
-voice "Every story starts somewhere."
+defaults voice by narrator at 0.35s
+voice "Every story starts with a coin."
+title "the *coin*" at "a coin"+0.2s
+sfx kaching at "a coin"
+sfx pop at 0.25s every 0.12s times 9
 music assets/theme.mp3 fade-in 0.5s
-sfx assets/hit.wav at 1.2s
 
 score tempo 110 reverb 2 0.25
 track lead pluck volume 0.6
@@ -85,7 +88,7 @@ section open 4bars
   play lead mel('A4/2 C5/2 E5/2 G5/2')
 ```
 
-<b>Voices and music.</b> A line read by an ElevenLabs voice or one that <a href="https://www.npmjs.com/package/comfy-ts">comfy-ts</a> designs, a recorded take made clean, music from a file or a prompt, or a score written in TypeScript beside the shots. The mix ducks the music under each voice. <a href="#the-score">The score</a>
+<b>Voices and music.</b> A line read by an ElevenLabs voice or one that <a href="https://www.npmjs.com/package/comfy-ts">comfy-ts</a> designs, a recorded take made clean, music from a file or a prompt, or a score written in TypeScript beside the shots. A title, a sound or a layer lands on the words a voice says, so a new take moves every beat with it. Twelve sounds the engine draws itself (<code>pop</code>, <code>kaching</code>, <code>whoosh</code>…), a run of them in one line, and <code>defaults</code> that write a word once for every shot. The mix ducks the music under each voice. <a href="#beats-on-spoken-words">Beats on words</a> · <a href="#sound-effects">Sounds</a> · <a href="#the-score">The score</a>
 </td>
 </tr>
 </table>
