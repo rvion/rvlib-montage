@@ -226,9 +226,11 @@ export function typedFilm(path: string[], words: Words, ws: LineWord[], defaults
     const own = entriesOf(path.join(' '), words, ws, time, errors)
     const given = new Set(own.map((e) => e.key))
     const fromDefaults = defaults.length > 0 ? entriesOf(path.join(' '), words, defaults, time, errors, true).filter((e) => !given.has(e.key)) : []
-    // the positionals first, in their arg order, as the row reads them by place; then the keys, the defaults' first
+    // the positionals first, in their arg order, as the row reads them by place; then the line's own keys, then the
+    // defaults': the order a tail written on every line had, so a cut that moves that tail into a defaults line keeps
+    // the same argv and the same takes
     const args = own.filter((e) => e.positional).sort((a, b) => words[a.key]!.arg! - words[b.key]!.arg!)
-    const all = [...args, ...fromDefaults, ...own.filter((e) => !e.positional)]
+    const all = [...args, ...own.filter((e) => !e.positional), ...fromDefaults]
     const seen = new Set<string>()
     const argv = [...path]
     const times: Typed['times'] = []

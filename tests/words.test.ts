@@ -63,7 +63,7 @@ shot b 2s
         ])
     })
 
-    test('a preset puts its words in place, a section\'s defaults start every line, the line\'s own word wins', () => {
+    test('a preset puts its words in place, a section\'s defaults follow every line\'s own words, the line\'s own word wins', () => {
         const { trailer: t, errors } = parse(`preset hands = cam 0.45,0.08,1.05,1.18 bounce 1
 section s 4s
   defaults clip lift hud
@@ -74,8 +74,8 @@ shot b 2s
 `)
         expect(errors).toEqual([])
         expect(t.shots.map((s) => (s.film as { argv: string[] }).argv)).toEqual([
-            ['take', 'clip', 'lift', 'hud', 'cam', '0.45,0.08,1.05,1.18', 'bounce', '1'],
-            ['take', 'hud', 'clip', 'walk'],
+            ['take', 'cam', '0.45,0.08,1.05,1.18', 'bounce', '1', 'clip', 'lift', 'hud'],
+            ['take', 'clip', 'walk', 'hud'],
         ])
         expect(parse('shot a 2s\n  film take +nope\n').errors[0]!.message).toBe('film: no preset nope (preset <name> <words> in the header)')
     })
