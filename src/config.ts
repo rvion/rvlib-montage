@@ -11,6 +11,7 @@ import type { TrailerDef } from './adapter.ts'
 import type { FilmVerb } from './grammar.ts'
 import type { TrailerLookInput } from './look.ts'
 import { HOUSE_PALETTE } from './look.ts'
+import type { ThumbnailRecipe } from './thumbnail/recipe.ts'
 import type { TrailerSoundInput, TrailerVoice } from './sound/brand.ts'
 import { type Words, wordsProblem } from './words.ts'
 
@@ -68,6 +69,9 @@ export interface MontageConfig {
     comfy?: string
     /** argv that prints the ElevenLabs key (ELEVENLABS_API_KEY wins); never the key itself */
     elevenKey?: string[]
+    /** thumbnail recipes by name, each over a built-in (`from`): `rvlib-montage thumbnail <name>`; `default` the one a
+     *  bare `rvlib-montage thumbnail` makes (thumbnail/recipe.ts) */
+    thumbnails?: Record<string, ThumbnailRecipe>
     /** the project's own shot kinds by name (`app tour`: `film app tour <words>`) */
     films?: Record<string, FilmKind>
     /** the project's own commands by name */
@@ -87,7 +91,7 @@ export function configProblems(c: unknown): string[] {
     if (typeof c !== 'object' || c === null) return ['the default export is no object: export default defineMontage({ ... })']
     const o = c as Record<string, unknown>
     const out: string[] = []
-    const known = new Set(['brand', 'styles', 'voice', 'voices', 'comfy', 'elevenKey', 'films', 'commands', 'trailer', 'guard'])
+    const known = new Set(['brand', 'styles', 'voice', 'voices', 'comfy', 'elevenKey', 'thumbnails', 'films', 'commands', 'trailer', 'guard'])
     for (const k of Object.keys(o)) if (!known.has(k)) out.push(`unknown key ${k} (the keys: ${[...known].join(', ')})`)
     const rec = (k: string): Record<string, unknown> | null => {
         const v = o[k]
@@ -116,6 +120,11 @@ export function configProblems(c: unknown): string[] {
         if (!NAME.test(k)) out.push(`commands.${k}: a command name is lowercase letters, digits and -`)
         const cmd = c2 as Partial<ProjectCommand> | null
         if (typeof cmd?.run !== 'string' && typeof cmd?.run !== 'function') out.push(`commands.${k}.run is a command or a function`)
+    }
+    for (const [k, r] of Object.entries(rec('thumbnails') ?? {})) {
+        const t = r as Partial<ThumbnailRecipe> | null
+        if (typeof t !== 'object' || t === null) out.push(`thumbnails.${k} is a recipe, an object`)
+        else if (t.layout !== undefined && !['plain', 'card', 'poster'].includes(t.layout)) out.push(`thumbnails.${k}.layout is plain, card or poster`)
     }
     if (o.elevenKey !== undefined && (!Array.isArray(o.elevenKey) || o.elevenKey.some((w) => typeof w !== 'string'))) out.push('elevenKey is the argv that prints the key, a list of words')
     if (o.guard !== undefined && typeof o.guard !== 'function') out.push('guard is a function')

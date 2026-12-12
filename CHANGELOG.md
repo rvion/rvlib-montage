@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `montage.config.ts` at the repo root, typed with `defineMontage`: the brand and look, title styles, voices (an ElevenLabs id, a designed or cloned comfy-ts voice with its own module folder), the project's own film kinds (a command or a function) and commands, the unit's hooks and the guard. The default host reads it, so a project needs no program to reach them; a host merges it over its own brand with `brandWithConfig`.
+- `rvlib-montage thumbnail [recipe]`: the start image or the end image from a frame of a shot preview, by a recipe (`plain`, `card`, `poster`, `logo`, `upright`, `endcard`, or the project's own under `thumbnails` in the config). The card and poster drawing moved here from shipkit, so a build needs nothing else to make its images. The README says why every video opens on its thumbnail.
 - The ElevenLabs key falls back to the host's secret store when neither `ELEVENLABS_API_KEY` nor `elevenKey` gives one.
 
 ## 0.1.0

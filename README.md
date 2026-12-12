@@ -80,6 +80,7 @@ bun add rvlib-montage               # the engine, in a program
 | `rvlib-montage watch [file]` | build again after each save |
 | `rvlib-montage prune [--dry]` | trim the cache to what the cuts use |
 | `rvlib-montage sound voice\|sfx\|music\|midi\|measure\|gm\|credits` | the sound makers a cut's sound words run |
+| `rvlib-montage thumbnail [recipe] [file]` | the start image (or end image) from a frame of a shot preview, by a recipe; `thumbnail list` names them (below, Thumbnails) |
 
 No file: the one `.trailer` under `trailer/<name>/`. A folder: its `main.trailer`. Outputs land in `out/` beside the file, with a `.gitignore` of their own. The cache lives in `.montage/cache/` of the repo.
 
@@ -114,11 +115,49 @@ export default defineMontage({
 | `voice`, `voices` | the voice every `voice "<line>"` reads, and the others for `voice "<line>" by <name>`: an ElevenLabs id (`eleven`, with `stability`, `similarity`, `speed`, `model`), a clip comfy-ts clones (`clone`), a voice comfy-ts designs (`design`, `line`, `seed`, `comfy`), or your own takes (`record`). A line is made once and kept by its words and its voice |
 | `comfy`, `elevenKey` | the comfy-ts module folder the free generators run; the argv that prints the ElevenLabs key (`ELEVENLABS_API_KEY` wins) |
 | `films` | shot kinds of the project: `film app tour <words>` runs the command (marks `{out}` `{seconds}` `{w}` `{h}` `{fps}` `{args}`) or the function, which writes `out`. `words` types each word at its line; `version` films every take of the kind again |
+| `thumbnails` | thumbnail recipes by name, each over a built-in (`from`); `default` the one a bare `rvlib-montage thumbnail` makes (below, Thumbnails) |
 | `commands` | `rvlib-montage <name> [args]`: a command or a function |
 | `trailer` | the unit's hooks: sounds by id, the paths a take's world is, content checks, a line's own take (see Embedding it) |
 | `guard` | a function over the cut's public words, each refusal a line |
 
 A project CLI still works: the `cli` script of `package.json` answers `<cli> commands --json` with its film rows, and a kind of the config wins on the same name.
+
+## Thumbnails: the first frame and the last
+
+**Why every video opens on its thumbnail.** Reddit lets you pick a frame of the video as its picture, never upload one, and its picker starts at frame 0. X, Bluesky, Threads and the players of Discord and GitHub show a frame of the video too. So the picture a feed shows is the video's first frame. Every build holds the cut's start image as its first 3 frames (0.1 s at 30 fps, the sound delayed as long) and copies it beside the mp4 as `out/<cut>-thumbnail.jpg`, the file a venue that takes an upload (YouTube) gets. A landscape video ends on its end image the same way, its last 3 frames, silent: the picture a stopped player or a looping feed rests on, and the one YouTube's end screen is laid on.
+
+So the header of a cut that ships names both: `thumbnail <image>` and `endcard <image>` (or `endcard none` for a film that is never public). A build that ships refuses a cut without them; `--mock`, a shot or a section preview builds without them. A good first frame:
+
+- shows the product at work, its interesting part large, never a logo on black or a title card alone;
+- says what it is in a few words a phone can read: the name, one line;
+- looks like the project's other videos: one recipe per project, so they read as one family;
+- an upright short's cover is a frame as it is, where its title stands whole.
+
+**Make one.** `rvlib-montage thumbnail [recipe]` films the shot preview of the frame it takes (`rvlib-montage shot <name>`, made again when the cut was saved after it), draws the recipe on it and writes `<cut>-thumbnail.jpg` (an end image: `<cut>-endcard.png`) beside the `.trailer`, then prints the header line to write. A flag wins over the recipe's field: `--shot <name> --at <s>` the frame, `--crop x,y,w,h` its interesting part (pixels, or shares when every value is 1 or less; about 16:10 reads best), `--title --line --chip --badge` the words, `--layout --place --wordmark --tag --figure --studio` a poster's parts, `--video <mp4>` or `--frame <still>` another source, `--plain`, `--out`. A text too long to read at YouTube's small size is refused, never cut. The picture is 1280x720, a jpg under YouTube's 2 MB.
+
+| recipe | what it makes |
+|---|---|
+| `plain` | a frame of the product as it is, nothing drawn |
+| `card` | the frame as a tilted card beside the brand's mark, name and line (a chip for an install line, a ribbon for a badge) |
+| `poster` | the frame fills the picture, the name huge on one side, labels as pills, cut out figures on the other side, a studio mark in a free corner: a game's look |
+| `logo` | the brand's logo over a frame, centred |
+| `upright` | an upright short's cover: its first titled shot's first frame, as it is |
+| `endcard` | the end image: the cut's final frame, before a fade out, as it is |
+
+With no recipe named: the project's `default`, else `upright` for an upright cut, `card` when the project has a brand, else `plain`. A project keeps its own in `montage.config.ts`, so every video comes out of one family:
+
+```ts
+thumbnails: {
+    // a developer tool: the panel at work, cropped, the tagline and the install line
+    default: { from: 'card', shot: 'panel', at: 5.2, crop: '515,272,705,432', line: 'ComfyUI, typed.', chip: 'bun add comfy-ts' },
+    // a game: the world fills the picture, its lettering, two characters, the labels and the studio's mark
+    poster: { from: 'poster', wordmark: 'art/logo.png', figures: ['art/hero.png', 'art/spirit.png:flip'], tags: ['co-op', 'roguelike'], studio: 'art/studio.png', badge: 'pre-alpha' },
+    // the end image a little before the last frame
+    endcard: { from: 'endcard', at: 2.4 },
+},
+```
+
+Any command makes one too: a `commands` entry of the config, or your own script, that writes the jpg the `thumbnail` word names. `makeThumbnail`, `renderCard` and `renderPoster` are exported for a program.
 
 <!-- language: written by `bun scripts/language.ts` from src/language.ts; edit there, never here -->
 ## The language

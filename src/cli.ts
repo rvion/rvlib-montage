@@ -24,14 +24,18 @@ usage
   rvlib-montage sound measure <file>                  length, peak, loudness, onsets, a waveform png
   rvlib-montage sound gm                              the General MIDI names a score takes
   rvlib-montage sound credits                         the ElevenLabs characters left
+  rvlib-montage thumbnail [recipe] [file|folder] [--shot <name>] [--at <s>] [--crop x,y,w,h] [--title --line --chip --badge]
+                [--layout card|poster] [--place left|right|center] [--wordmark <png>|logo] [--tag <words>]… [--figure <png>]…
+                [--studio <png>] [--video <mp4> | --frame <still>] [--plain] [--out <file>]
+                                                      the start image (or end image) from a frame of a shot preview
 
 No file: the one .trailer under trailer/<name>/. A folder: its main.trailer. Outputs land in trailer/<name>/out/.
 A project's brand, voices, film kinds and commands: montage.config.ts at its root (the README, Project config).
 The language: https://github.com/rvion/rvlib-montage#the-language
 `
 
-const VERBS = new Set(['check', 'shot', 'section', 'score', 'levels', 'clip', 'keep', 'footage', 'watch', 'prune', 'sound'])
-const VALUED = new Set(['--variant', '--version', '--pad', '--root', '--by', '--eleven', '--model', '--stability', '--similarity', '--speed', '--clone', '--transcript', '--design', '--design-line', '--design-seed', '--engine', '--language', '--comfy', '--seed', '--take', '--offset', '--mask', '--tweak', '--out', '--seconds'])
+const VERBS = new Set(['check', 'shot', 'section', 'score', 'levels', 'clip', 'keep', 'footage', 'watch', 'prune', 'sound', 'thumbnail'])
+const VALUED = new Set(['--variant', '--version', '--pad', '--root', '--by', '--eleven', '--model', '--stability', '--similarity', '--speed', '--clone', '--transcript', '--design', '--design-line', '--design-seed', '--engine', '--language', '--comfy', '--seed', '--take', '--offset', '--mask', '--tweak', '--out', '--seconds', '--shot', '--at', '--video', '--frame', '--crop', '--title', '--line', '--chip', '--badge', '--layout', '--place', '--wordmark', '--studio', '--tag', '--figure'])
 
 /** the words and the flags of argv; `--refilm` takes a value only when the next word is no flag and names shots */
 export function parseArgs(argv: readonly string[]): { words: string[]; flags: Record<string, string | true> } {
@@ -105,6 +109,20 @@ async function main(argv: readonly string[]): Promise<number> {
             case 'footage': return await v.footageVerb(w, { names: need('shot names (a,b)'), file: words[0] })
             case 'watch': return await v.watchVerb(w, { file: words[0], final: flags['--final'] === true })
             case 'prune': return await v.pruneVerb(w, { dry: flags['--dry'] === true })
+            case 'thumbnail': {
+                const { thumbnailVerb, recipeLines } = await import('./thumbnail/verb.ts')
+                const { BUILT_IN } = await import('./thumbnail/recipe.ts')
+                const own = Object.keys((await import('./config.ts')).loadConfig(w.root)?.thumbnails ?? {})
+                const isRecipe = (x: string | undefined): boolean => x !== undefined && (x in BUILT_IN || own.includes(x))
+                if (words[0] === 'list') {
+                    for (const l of recipeLines(w.root)) w.say(l)
+                    return 0
+                }
+                const recipe = isRecipe(words[0]) ? words.shift() : undefined
+                // a repeated flag keeps each of its values: the labels and the figures of a poster
+                const many = (k: string): string[] => argv.flatMap((a, i) => (a === k && argv[i + 1] !== undefined ? [argv[i + 1]!] : []))
+                return await thumbnailVerb(w, { ...(recipe ? { recipe } : {}), file: words[0], shot: str('--shot'), at: str('--at'), video: str('--video'), frame: str('--frame'), crop: str('--crop'), title: str('--title'), line: str('--line'), chip: str('--chip'), badge: str('--badge'), layout: str('--layout'), place: str('--place'), wordmark: str('--wordmark'), studio: str('--studio'), tag: many('--tag'), figure: many('--figure'), out: str('--out'), plain: flags['--plain'] === true, refilm: flags['--refilm'] === true })
+            }
             case 'sound': {
                 const s = await import('./sound/verbs.ts')
                 const kind = need('sound verb (voice, sfx, music, midi, measure, gm, credits)')
