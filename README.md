@@ -376,15 +376,15 @@ shot hello 6s
 
 | line | what it does | example |
 |---|---|---|
-| `image <picture\|svg>` | a picture or an svg file | `image heart.svg` |
-| `cutout <picture\|svg> [bust] [edge <px>] [height <px>] [nudge <dx>,<dy>] [head <n>]` | a picture with an alpha drawn as a paper cut out: a white edge, its colour lifted<br>`bust` crop head and shoulders from the alpha; `edge` the white edge, 0 to 60 px (default 6); `height` its height in pixels (default 520); `nudge` with bust: move the crop, in head widths, -3 to 3; `head` with bust: the head's share, 0.2 to 5 | `cutout figure.svg bust edge 8` |
-| `label "<text>" [<paper words>]` | words on a torn paper label | `label "A shot the engine draws"` |
+| `image <picture\|svg> [cover \| fit <W>x<H>] [frame <px>[,<bottom px>]] [paper <#c>]` | a picture or an svg file<br>`cover` scaled to fill the frame, as a ground is; `fit` scaled down into a box of pixels; `frame` a paper border, its bottom wider: a print; `paper` the frame's colour | `image photo.jpg fit 400x300 frame 14,40` |
+| `cutout <picture\|svg> [bust] [edge <px>] [height <px>] [nudge <dx>,<dy>] [head <n>]` | a picture with an alpha drawn as a paper cut out: a white edge, its colour lifted<br>`bust` crop head and shoulders from the alpha; `edge` the white edge, 0 to 60 px (default 6); `height` its height in pixels (default 520); `nudge` with bust: move the crop, `<dx>,<dy>` in head widths (numbers or expressions, read once a copy); `head` with bust: the head's share (a number or an expression) | `cutout figure.svg bust edge 8` |
+| `label "<text>" [pad <x>,<y>] [<paper words>]` | words on a torn paper label<br>`pad` the paper round the words, in pixels across and down | `label "A shot the engine draws" pad 30,12` |
 | `stamp "<text>" [<paper words>]` | words as an ink stamp | `stamp "DONE" ink #288c46` |
 | `bubble "<text>" [tail left\|right] [<paper words>]` | a speech bubble<br>`tail` the side its tail points from: left (default) or right | `bubble "Hello!" tail right` |
 | `badge "<text>" [head "<word>"] [<paper words>]` | a name badge<br>`head` the word over the name | `badge "Ada" head "HELLO"` |
 | `note "<text>" [<paper words>]` | a post-it note | `note "call back"` |
 | `rays [color <#c>] [spin <n>] [count <n>]` | light rays turning about the layer's place<br>`color` their colour; `spin` turns a second, -20 to 20; `count` how many, 2 to 64 | `rays color #ffe6b4 count 12` |
-| `confetti [count <n>] [fall <px>] [size <min>,<max>] [colors <#c>,…] [seed <word>]` | paper confetti: still, or falling from the layer's `at`<br>`count` how many, 1 to 2000; `fall` pixels a second they fall (0: still); `size` their size in pixels; `colors` their colours; `seed` another seed, another scatter | `confetti fall 300 count 90` |
+| `confetti [count <n>] [fall <px>] [size <min>,<max>] [colors <#c>,…] [seed <word>] [round]` | paper confetti: still, or falling from the layer's `at`<br>`count` how many, 1 to 2000; `fall` pixels a second they fall (0: still); `size` their size in pixels; `colors` their colours; `seed` another seed, another scatter; `round` dots in place of paper bits | `confetti fall 300 count 90` |
 | `fill <#colour>` | the whole frame in one colour, under the layer's alpha | `fill #000000 alpha 0.5` |
 
 **Paper words**, on a label, a stamp, a bubble, a badge or a note: `size` the size of its words, 6 to 600 px; `font` a font family; `weight` 100 to 900; `ink` the colour of its words; `paper` the colour of its paper.
@@ -411,6 +411,7 @@ shot hello 6s
 | `name` | a name another layer rides with `on` | `name hero` |
 | `on` | the layer it rides: its place, turn and scale are the parent's, then its own | `on hero` |
 | `seed` | the seed of its jitter and confetti (default its line) | `seed 3` |
+| `clip` | only this rectangle of the frame shows it: `<x>,<y>,<w>,<h>` in pixels | `clip 0,0,640,720` |
 
 **Entrances**, for `in`: `pop` pops up from small, a little past its size; `rise` rises into place; `drop` drops into place; `fade` fades in; `slam` slams down from large, as a stamp; `grow` grows from nothing. **Exits**, for `out`: `fade` fades out; `shrink` shrinks to nothing; `sink` sinks away; `fly` flies off.
 

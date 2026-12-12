@@ -131,24 +131,29 @@ export const SHOT: Readonly<Record<string, LineDoc>> = {
 
 /** the things a `layer` line draws */
 export const LAYER_THINGS: Readonly<Record<(typeof THINGS)[number], LineDoc>> = {
-    image: { form: 'image <picture|svg>', means: 'a picture or an svg file', example: 'image heart.svg' },
+    image: {
+        form: 'image <picture|svg> [cover | fit <W>x<H>] [frame <px>[,<bottom px>]] [paper <#c>]',
+        means: 'a picture or an svg file',
+        example: 'image photo.jpg fit 400x300 frame 14,40',
+        words: { cover: 'scaled to fill the frame, as a ground is', fit: 'scaled down into a box of pixels', frame: 'a paper border, its bottom wider: a print', paper: "the frame's colour" },
+    },
     cutout: {
         form: 'cutout <picture|svg> [bust] [edge <px>] [height <px>] [nudge <dx>,<dy>] [head <n>]',
         means: 'a picture with an alpha drawn as a paper cut out: a white edge, its colour lifted',
         example: 'cutout figure.svg bust edge 8',
-        words: { bust: 'crop head and shoulders from the alpha', edge: 'the white edge, 0 to 60 px (default 6)', height: 'its height in pixels (default 520)', nudge: "with bust: move the crop, in head widths, -3 to 3", head: "with bust: the head's share, 0.2 to 5" },
+        words: { bust: 'crop head and shoulders from the alpha', edge: 'the white edge, 0 to 60 px (default 6)', height: 'its height in pixels (default 520)', nudge: 'with bust: move the crop, `<dx>,<dy>` in head widths (numbers or expressions, read once a copy)', head: "with bust: the head's share (a number or an expression)" },
     },
-    label: { form: 'label "<text>" [<paper words>]', means: 'words on a torn paper label', example: 'label "A shot the engine draws"' },
+    label: { form: 'label "<text>" [pad <x>,<y>] [<paper words>]', means: 'words on a torn paper label', example: 'label "A shot the engine draws" pad 30,12', words: { pad: 'the paper round the words, in pixels across and down' } },
     stamp: { form: 'stamp "<text>" [<paper words>]', means: 'words as an ink stamp', example: 'stamp "DONE" ink #288c46' },
     bubble: { form: 'bubble "<text>" [tail left|right] [<paper words>]', means: 'a speech bubble', example: 'bubble "Hello!" tail right', words: { tail: 'the side its tail points from: left (default) or right' } },
     badge: { form: 'badge "<text>" [head "<word>"] [<paper words>]', means: 'a name badge', example: 'badge "Ada" head "HELLO"', words: { head: 'the word over the name' } },
     note: { form: 'note "<text>" [<paper words>]', means: 'a post-it note', example: 'note "call back"' },
     rays: { form: 'rays [color <#c>] [spin <n>] [count <n>]', means: "light rays turning about the layer's place", example: 'rays color #ffe6b4 count 12', words: { color: 'their colour', spin: 'turns a second, -20 to 20', count: 'how many, 2 to 64' } },
     confetti: {
-        form: 'confetti [count <n>] [fall <px>] [size <min>,<max>] [colors <#c>,…] [seed <word>]',
+        form: 'confetti [count <n>] [fall <px>] [size <min>,<max>] [colors <#c>,…] [seed <word>] [round]',
         means: "paper confetti: still, or falling from the layer's `at`",
         example: 'confetti fall 300 count 90',
-        words: { count: 'how many, 1 to 2000', fall: 'pixels a second they fall (0: still)', size: 'their size in pixels', colors: 'their colours', seed: 'another seed, another scatter' },
+        words: { count: 'how many, 1 to 2000', fall: 'pixels a second they fall (0: still)', size: 'their size in pixels', colors: 'their colours', seed: 'another seed, another scatter', round: 'dots in place of paper bits' },
     },
     fill: { form: 'fill <#colour>', means: "the whole frame in one colour, under the layer's alpha", example: 'fill #000000 alpha 0.5' },
 }
@@ -182,6 +187,7 @@ export const LAYER_WORDS: Readonly<Record<string, WordDoc>> = {
     name: { means: 'a name another layer rides with `on`', example: 'name hero' },
     on: { means: "the layer it rides: its place, turn and scale are the parent's, then its own", example: 'on hero' },
     seed: { means: 'the seed of its jitter and confetti (default its line)', example: 'seed 3' },
+    clip: { means: 'only this rectangle of the frame shows it: `<x>,<y>,<w>,<h>` in pixels', example: 'clip 0,0,640,720' },
 }
 
 export const ENTRANCE_DOCS: Readonly<Record<(typeof ENTRANCES)[number], string>> = {

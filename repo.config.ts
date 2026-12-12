@@ -11,7 +11,7 @@ export default defineRepo({
     // staged paths that may never enter git: local state, big derived output
     hooks: {
         blockedPaths: ['.comfy-ts/hosts/', '.comfy-ts/cache/', '.comfy-ts/outputs/', '.montage/'],
-        leakAllow: [{ reason: 'comfy-ts is a public npm package the sound makers run, named in their flags, messages and the ignore lines of its folder', paths: ['src/sound/', 'src/cli.ts', 'tests/heard.test.ts', '.gitignore', 'repo.config.ts'], patterns: ['fp:d1cae170aa3a'] }],
+        leakAllow: [{ reason: 'comfy-ts is a public npm package the sound makers run, named in their flags, messages and the ignore lines of its folder', paths: ['src/sound/', 'src/cli.ts', 'src/config.ts', 'src/language.ts', 'README.md', 'CHANGELOG.md', 'tests/heard.test.ts', '.gitignore', 'repo.config.ts'], patterns: ['fp:d1cae170aa3a'] }],
     },
     // the package publishes to npm on the owner's click; the token is read at publish time, never written
     // released from its own clean checkout: lanes edit the main one while a release ships HEAD
