@@ -192,8 +192,8 @@ async function render(a: StageInput, rate: number, fns: Fn[], index: Map<Layer, 
         const at = num(l, 'at', l.at, t, i)
         const until = l.until === null ? null : num(l, 'until', l.until, t, i)
         if (t < at || (until !== null && t >= until)) return null
-        let x = l.pos ? num(l, 'x', l.pos[0], t, i) : W / 2
-        let y = l.pos ? num(l, 'y', l.pos[1], t, i) : H / 2
+        let x = l.pos ? num(l, 'x', l.pos[0], t, i) : l.on ? 0 : W / 2
+        let y = l.pos ? num(l, 'y', l.pos[1], t, i) : l.on ? 0 : H / 2
         let sx = num(l, 'sx', l.scale[0], t, i)
         let sy = num(l, 'sy', l.scale[1], t, i)
         let rot = num(l, 'rot', l.rot, t, i)
