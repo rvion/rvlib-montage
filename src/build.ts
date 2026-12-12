@@ -5,6 +5,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 
 import type { SoundRequest, TrailerCheckInput, TrailerUnit } from './adapter.ts'
 import { type FilmVerb, type Film, gridCells, namedStyles, parseTrailer, placeOf, resolveStyles, COVER_FRAMES, THUMBNAIL_FORM, thumbnailHint, endcardHint, upright, ENDCARD_FORM, type Title, type SoundGen, type SoundRun, SCORE, SCORE_LEAD, type Shot, starts, total, cutsTake, type Trailer, type TrailerError, musicCues, NO_MUSIC } from './grammar.ts'
 import { filmLineOf, type Recipe, takesOf, trailerCache } from './footage.ts'
+import { layerFiles } from './layer.ts'
 import type { BrandLike, TrailerLook } from './look.ts'
 import { frameSpans, fresh, isTake, movedParts, type Refilm, recipeWords, type Take, takeIsStill, takesToFilm, type World, type WorldState, worldFor } from './plan.ts'
 import { decodeStates, edgeChanges } from './states.ts'
@@ -327,6 +328,8 @@ function checkFiles(l: Loaded): TrailerError[] {
     }
     for (const s of l.t.shots) {
         if (s.film?.kind === 'clip' || s.film?.kind === 'image') need(s.film.line, `film ${s.film.kind}`, s.film.path)
+        if (s.film?.kind === 'stage' && 'image' in s.film.ground) need(s.film.line, 'film stage', s.film.ground.image)
+        for (const ly of s.layers ?? []) for (const p of layerFiles(ly)) need(ly.line, `layer ${ly.thing.kind}`, p)
         for (const ti of s.titles) if (ti.fx?.font && /\.(ttf|otf|woff2?)$/i.test(ti.fx.font)) need(ti.line, 'title font', ti.fx.font)
         for (const x of s.sfx) if (isFileSound(x.id, x)) need(x.line, 'sfx', x.id)
         for (const v of s.voices) if (v.file) need(v.line, 'voice file', v.file)
@@ -442,6 +445,7 @@ const filmText = (f: Film | null): string => {
     if (f.kind === 'page') return `page ${f.route}${f.query.length ? ` ${f.query.join(' ')}` : ''}, stepped by ${f.step}${f.still ? ', still' : ''}`
     if (f.kind === 'grid') return `grid of ${f.cells.join(', ')}${f.pop ? `, a cell every ${secs(f.pop)}` : ''}${f.grow ? `, growing to ${f.grow.map(secs).join(' and ')}` : ''}`
     if (f.kind === 'split') return `split of ${f.cells.join(', ')}, seams at ${f.angle}°${f.slide ? `, sliding in over ${secs(f.slide)}` : ''}`
+    if (f.kind === 'stage') return `stage on ${'image' in f.ground ? f.ground.image : 'paper' in f.ground ? `paper ${f.ground.paper}` : 'the card'}`
     return 'card'
 }
 
@@ -466,7 +470,7 @@ export function takeFactsOf(l: Pick<Loaded, 't'>, takes: readonly Take[], world:
             const n = cells.filter(filmed).length
             return { kind: 'grid', filmed: n === cells.length, cells: { of: cells.length, filmed: n } }
         }
-        if (!isTake(f)) return { kind: f?.kind === 'card' ? 'drawn' : 'file', filmed: true }
+        if (!isTake(f)) return { kind: f?.kind === 'card' || f?.kind === 'stage' ? 'drawn' : 'file', filmed: true }
         const tk = takeOf(s)
         if (!tk?.stamp) return { kind: 'take', filmed: false }
         const w = world === null ? null : worldFor(world, tk)
@@ -653,7 +657,7 @@ export async function soundsOf(l: Loaded, shots: readonly Shot[], say: Say, take
         return { file, seconds: await durationOf(file) }
     }))))
     const voices = await Promise.all(shots.map((s) => Promise.all(s.voices.map(async (v) => {
-        const file = v.file ? fileOf(v.file, l)! : await resolve(ask('voice', v.text ?? 'run', v))
+        const file = v.file ? (v.clean ? await (await import('./sound/clean.ts')).cleanVoice(fileOf(v.file, l)!, v.clean, join(trailerCache(l.root, 'sound'), 'clean')) : fileOf(v.file, l)!) : await resolve(ask('voice', v.text ?? 'run', v))
         return { file, seconds: await durationOf(file) }
     }))))
     return { music, sfx, voices }
@@ -713,6 +717,11 @@ async function stitchInput(l: Loaded, takes: readonly Take[], shots: readonly Sh
             return { grid: cells, pop: f.pop, ...(f.grow ? { grow: f.grow } : {}), mask: await gridMask(pieces, cells.length, [l.t.size[0] * k, l.t.size[1] * k], look) }
         }
         if (f.kind === 'card') return { image: cardPng(titles, l.t.size, look) }
+        if (f.kind === 'stage') {
+            const { stageVideo } = await import('./stage.ts')
+            const v = await timed('stage', () => stageVideo({ root: l.root, cache: trailerCache(l.root, 'footage'), t: l.t, shot: s, fileOf: (p) => fileOf(p, l), card: look.ground[0], say }))
+            return { footage: v.file, seconds: s.length }
+        }
         if (f.kind === 'image') return { image: fileOf(f.path, l)! }
         if (f.kind === 'clip') {
             const file = fileOf(f.path, l)!

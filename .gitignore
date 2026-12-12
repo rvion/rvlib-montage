@@ -37,3 +37,5 @@ CLAUDE.local.md
 
 # the engine cache of a repo run without a host (rvlib-montage alone)
 .montage/
+# a throwaway test or scratch file
+*.temp.*

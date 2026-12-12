@@ -7,6 +7,7 @@ import { basename, join, relative } from 'node:path'
 import { cutFiles, load } from './build.ts'
 import { SCORE, musicCues } from './grammar.ts'
 import { pieces } from './plan.ts'
+import { stageFile } from './stage.ts'
 import { bytesWords } from './util/words.ts'
 import { host } from './host.ts'
 
@@ -60,6 +61,9 @@ export async function liveSet(root: string): Promise<Live> {
             for (const lv of [l, { ...l, t: draftOf(t) }]) {
                 const tv = lv.t
                 names.footage.push(...takesOf(tv, root, l).map((tk) => basename(tk.file)))
+                // a stage's video, by the stage's own key
+                for (const s of tv.shots)
+                    if (s.film?.kind === 'stage') names.footage.push(basename(stageFile({ root, cache: trailerCache(root, 'footage'), t: tv, shot: s, fileOf: (p) => fileOf(p, l), card: look?.ground[0] ?? '' }).file))
                 for (const p of pieces(tv)) names.stems.push(`${tv.name}-${p.name}`)
                 names.stems.push(`${tv.name}-vertical`)
                 if (!look) continue

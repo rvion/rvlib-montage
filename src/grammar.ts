@@ -1,3 +1,4 @@
+import { type Layer, LayerError, layerLine } from './layer.ts'
 import { MOVES, type Move, type MoveKind } from './motion.ts'
 import { type LineWord, type Moment, slotText, type Typed, typedFilm, type Words } from './words.ts'
 
@@ -58,7 +59,7 @@ export type CutKind = 'hard' | 'fade' | 'fade-fast' | 'fade-slow' | 'dissolve' |
     | 'open-h' | 'close-h' | 'open-v' | 'close-v' | 'circle' | 'circle-close' | 'circle-crop' | 'rect-crop' | 'pixel' | 'glitch' | 'leak'
 /** a drawn cut's length when its line names none: a whip snaps, a leak burns slowly */
 export const CUT_SECONDS: Partial<Record<CutKind, number>> = { 'whip-left': 0.35, 'whip-right': 0.35, 'whip-up': 0.35, 'whip-down': 0.35, glitch: 0.3, leak: 0.8 }
-export const CORE_FILMS = ['clip', 'recording', 'image', 'card', 'run', 'url', 'page', 'grid', 'split'] as const
+export const CORE_FILMS = ['clip', 'recording', 'image', 'card', 'run', 'url', 'page', 'grid', 'split', 'stage'] as const
 
 /** the most frames a second a cut runs at */
 export const FPS_MAX = 60
@@ -127,6 +128,12 @@ export type Film =
     | { kind: 'grid'; line: number; cells: string[]; pop: number; grow?: [number, number] }
     /** two or three takes side by side, cut by slanted seams `angle` degrees from upright, each pane sliding in */
     | { kind: 'split'; line: number; cells: string[]; angle: number; slide: number }
+    /** a picture the engine draws itself (stage.ts): a ground, then the shot's `layer` lines over it, `rate` drawings a
+     *  second */
+    | { kind: 'stage'; line: number; ground: StageGround; rate: number | null }
+
+/** a stage's ground: a picture cropped to the frame, a paper of one colour with its grain, or the brand's card */
+export type StageGround = { image: string } | { paper: string } | { card: true }
 
 /** the vertical short: a lockup over every frame, a watermark in a bottom corner, then the outro and the end card,
  *  each drawn from the brand's `trailer.vertical` data (vertical.ts) */
@@ -348,6 +355,8 @@ export interface Voice {
     file?: string
     gen?: SoundGen
     run?: SoundRun
+    /** a recorded file made clean before it plays (sound/clean.ts): `from` and `to` the part kept, in its own seconds */
+    clean?: { from: number; to: number | null }
     at: number
     volume: number
 }
@@ -433,6 +442,8 @@ export interface Shot {
     filmOnly?: true
     /** a `footage` block: filmed, never cut in */
     offcut?: true
+    /** a stage's things, in draw order (`layer` lines, layer.ts) */
+    layers?: Layer[]
 }
 
 /** the tempo a line counts bars and beats in */
@@ -504,6 +515,8 @@ export const MASTER_RANGE = [-30, -8] as const
 
 export interface Trailer {
     name: string
+    /** the `code` block, its lines at their own line numbers: the score's helpers and the stage's expressions read it */
+    code?: { line: number; text: string }
     /** `footage` blocks: filmed like shots, never cut in; a grid or a split reads them */
     footage: Shot[]
     size: [number, number]
@@ -558,6 +571,21 @@ interface Word {
 /** a hex colour at `k` (`#rgb`, `#rrggbb`, `#rrggbbaa`, then the word's end, a comma or a gradient place `@`): a word, never a comment */
 const colourAt = (line: string, k: number): boolean => /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})(?=[\s,"@]|$)/i.test(line.slice(k))
 
+/** the index of the brace that closes the one at `k`, past strings and template strings; -1 when none does */
+function braceEnd(line: string, k: number): number {
+    let depth = 0
+    for (let i = k; i < line.length; i++) {
+        const c = line[i]!
+        if (c === '"' || c === "'" || c === '`') {
+            const end = line.indexOf(c, i + 1)
+            if (end < 0) return -1
+            i = end
+        } else if (c === '{') depth++
+        else if (c === '}' && --depth === 0) return i
+    }
+    return -1
+}
+
 export function tokens(line: string): { words: Word[] } | { error: string } {
     const words: Word[] = []
     let i = 0
@@ -581,7 +609,16 @@ export function tokens(line: string): { words: Word[] } | { error: string } {
             continue
         }
         let j = i
-        while (j < line.length && line[j] !== ' ' && line[j] !== '\t' && line[j] !== '"' && (line[j] !== '#' || (j === i || line[j - 1] === ',') && colourAt(line, j))) j++
+        // a `{…}` run is a stage expression: its spaces, quotes and `#` are its own, up to the brace that closes it
+        while (j < line.length && line[j] !== ' ' && line[j] !== '\t' && line[j] !== '"' && (line[j] !== '#' || (j === i || line[j - 1] === ',') && colourAt(line, j))) {
+            if (line[j] === '{') {
+                const close = braceEnd(line, j)
+                if (close < 0) return { error: 'a { is not closed: a stage expression ends on its own line' }
+                j = close + 1
+                continue
+            }
+            j++
+        }
         words.push({ text: line.slice(i, j), quoted: false })
         i = j
     }
@@ -1016,6 +1053,26 @@ function coreFilm(kind: string, ws: Word[], line: number): Film {
             const cells = cellList('film split', ws[1], 2, 3)
             const p = pairs(`film split ${cells.join(',')}`, ws.slice(2), { angle: (w, k) => num(k, w, 0, 70), slide: at })
             return { kind, line, cells, angle: (p.angle as number) ?? SPLIT_ANGLE[cells.length] ?? 0, slide: (p.slide as number) ?? SPLIT_SLIDE }
+        }
+        case 'stage': {
+            // film stage [<picture> | paper <#colour> | card] [rate <n>]
+            let k = 1
+            let ground: StageGround = { card: true }
+            const w = ws[1]
+            if (w && !w.quoted && w.text === 'paper') {
+                const c = ws[2]?.text ?? ''
+                if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) bad(`film stage paper wants a colour, #rgb or #rrggbb${c ? `, got ${c}` : ''}`)
+                ground = { paper: c }
+                k = 3
+            } else if (w && !w.quoted && w.text === 'card') k = 2
+            else if (w && (w.quoted || w.text !== 'rate')) {
+                const path = pathWord('film stage', w)
+                if (!/\.(png|jpe?g|webp)$/i.test(path)) bad(`film stage wants a picture (.png, .jpg, .webp), paper <#colour> or card, got ${path}`)
+                ground = { image: path }
+                k = 2
+            }
+            const p = pairs('film stage', ws.slice(k), { rate: (x, key) => num(key, x, 1, 120) })
+            return { kind, line, ground, rate: (p.rate as number) ?? null }
         }
     }
     return bad(`film: unknown kind ${kind}`)
@@ -1644,8 +1701,11 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                     const r = soundRun('voice', rest)
                     const fileForm = !r && rest[0] && !rest[0].quoted && rest[0].text === 'file'
                     const src = r ? { run: r.run } : fileForm ? { file: pathWord('voice file', rest[1]) } : { text: quoted('voice', rest[0]) }
-                    const p = pairs('voice', r ? r.rest : rest.slice(fileForm ? 2 : 1), { at: when, volume, ...(fileForm || r ? {} : { by: byWord, seed: seedWord }) })
-                    const v: Voice = { line: n, ...src, ...genOf(p), at: 0, volume: (p.volume as number) ?? 1 }
+                    const p = pairs('voice', r ? r.rest : rest.slice(fileForm ? 2 : 1), { at: when, volume, ...(fileForm || r ? {} : { by: byWord, seed: seedWord }), ...(fileForm ? { from: at, to: at } : {}) }, fileForm ? ['clean'] : [])
+                    if ((p.from !== undefined || p.to !== undefined) && !p.clean) bad('voice file: from and to are the part a clean take keeps: write clean too')
+                    if (p.from !== undefined && p.to !== undefined && (p.to as number) <= (p.from as number)) bad('voice file: to must come after from')
+                    const clean = p.clean ? { clean: { from: (p.from as number) ?? 0, to: (p.to as number) ?? null } } : {}
+                    const v: Voice = { line: n, ...src, ...clean, ...genOf(p), at: 0, volume: (p.volume as number) ?? 1 }
                     v.at = landAt(p.at, n, s, (x) => (v.at = x))
                     s.voices.push(v)
                     break
@@ -1712,8 +1772,17 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                     s.flashes.push(x)
                     break
                 }
+                case 'layer': {
+                    try {
+                        ;(s.layers ??= []).push(layerLine(rest, n, (what, w) => time(what, w as Word | undefined)))
+                    } catch (e) {
+                        if (e instanceof LayerError) bad(e.message)
+                        throw e
+                    }
+                    break
+                }
                 default:
-                    bad(`unknown word ${head.text} in shot ${s.name} (film, title, progress, sfx, voice, music, starts, cut, from, push, frame, lift, shake, flash, shot)`)
+                    bad(`unknown word ${head.text} in shot ${s.name} (film, title, progress, sfx, voice, music, starts, cut, from, push, frame, lift, shake, flash, layer, shot)`)
             }
         } catch (e) {
             if (!(e instanceof LineError)) throw e
@@ -1738,7 +1807,15 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
         else if (sec.plays.some((x) => x.track === pl.track)) errors.push({ line: pl.line, message: `play ${pl.track}: section ${sec.name} already plays it` })
         else sec.plays.push({ line: pl.line, track: pl.track, expr: pl.expr })
     }
-    if (pre.code && !t.score) errors.push({ line: pre.code.line, message: 'code is the score\'s: write score tempo <bpm> in the header' })
+    const staged = [...t.shots, ...t.footage].some((s) => s.film?.kind === 'stage')
+    if (pre.code && !t.score && !staged) errors.push({ line: pre.code.line, message: 'code is the score\'s and the stage\'s: write score tempo <bpm> in the header, or a shot that films stage' })
+    // the stage reads the code block too, score or none
+    if (pre.code) t.code = pre.code
+    for (const s of [...t.shots, ...t.footage]) {
+        if (s.layers?.length && s.film && s.film.kind !== 'stage') errors.push({ line: s.layers[0]!.line, message: `layer: shot ${s.name} films ${s.film.kind}; a layer is a thing of a stage (film stage <ground>)` })
+        const names = new Set((s.layers ?? []).flatMap((l) => (l.name ? [l.name] : [])))
+        for (const l of s.layers ?? []) if (l.on && !names.has(l.on)) errors.push({ line: l.line, message: `layer on ${l.on}: no layer of shot ${s.name} is named ${l.on}` })
+    }
     if (t.score && t.sections.length === 0) errors.push({ line: t.score.line, message: 'the score has no section: section <name> <length> under the header, its plays under it' })
     if (t.cutsKeepTime) keepCutsInTime(t)
     errors.push(...landShots(t))
