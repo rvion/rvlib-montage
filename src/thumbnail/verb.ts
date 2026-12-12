@@ -73,7 +73,7 @@ export async function thumbnailVerb(w: Where, f: ThumbnailFlags): Promise<number
         // the frame a shot preview shows: made again when the cut was saved after it
         const m = recipeMoment(l.t, { ...r, ...(f.shot ? { shot: f.shot } : {}), ...(at !== undefined ? { at } : {}) })
         at = m.at
-        video = join(l.dir, 'out', `shot-${m.shot}.mp4`)
+        video = b.shotPreviewFile(l.dir, file, m.shot)
         if (f.refilm || !existsSync(video) || statSync(video).mtimeMs < statSync(file).mtimeMs) {
             w.say(`the preview of shot ${m.shot}, to take its frame at ${at} s`)
             await b.previewShot(l, m.shot, { refilm: null, final: false, say: w.say, cwd: w.cwd })

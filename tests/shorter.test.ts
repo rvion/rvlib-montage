@@ -3,6 +3,7 @@
 // handed in as words, the built-in sounds drawn in memory
 import { describe, expect, test } from 'bun:test'
 import { type FilmVerb, parseTrailer, type Shot } from '../src/grammar.ts'
+import { shotPreviewFile } from '../src/build.ts'
 import { configProblems } from '../src/config.ts'
 import { namedSound } from '../src/sound/brand.ts'
 import { LIBRARY, synthSamples } from '../src/sound/library.ts'
@@ -95,6 +96,14 @@ describe('a shot line with no length', () => {
     })
 })
 
+test("a layer's jitter seed is its words', so a shorter header draws every stage the same", () => {
+    const stage = 'shot a 2s\n  film stage card\n  layer stamp "OK" boil 2\n  layer stamp "OK" boil 2\n  layer confetti count 9'
+    const seeds = (text: string) => ok(text).shots[0]!.layers!.map((l) => [l.seed, l.thing.kind === 'confetti' ? l.thing.seed : null])
+    const a = seeds(`trailer d\n${stage}`)
+    expect(seeds(`trailer d\n# a line more\nfps 30\n\n${stage}`)).toEqual(a)
+    expect(new Set(a.map((x) => x[0])).size).toBe(3)
+})
+
 describe('sfx every … times', () => {
     test('one line, n plays', () => {
         const t = ok('trailer d\nshot a 2s\n  film card\n  sfx pop at 0.25s every 0.12s times 3 volume 0.5')
@@ -159,6 +168,10 @@ shot a 6s
 })
 
 describe('sounds by name', () => {
+    test('a header sound names a file or a prompt once; the sfx line keeps its name', () => {
+        const t = ok('trailer d\nsound pop ../sfx/pop.flac\nsound laugh "a warm laugh" for 3s\nshot a 2s\n  film card\n  sfx pop at 0.1s\n  sfx laugh seed 2\n  sfx ding')
+        expect(t.shots[0]!.sfx.map((x) => [x.name, x.id, x.prompt, x.gen])).toEqual([['pop', '../sfx/pop.flac', undefined, {}], ['laugh', 'a warm laugh', true, { for: 3, seed: 2 }], [undefined, 'ding', undefined, undefined]])
+    })
     test("the project's sound wins over the built-in one; an unknown name is neither", () => {
         const brand = { sounds: { pop: 'assets/my-pop.wav', thud: { prompt: 'a heavy thud' } } }
         expect(namedSound('pop', brand, Object.keys(LIBRARY))).toEqual({ file: 'assets/my-pop.wav' })
@@ -179,4 +192,9 @@ describe('sounds by name', () => {
         expect(configProblems({ sounds: { pop: { synth: 'pop', prompt: 'x' } } })[0]).toContain('sounds.pop')
         expect(configProblems({ sounds: { pop: { synth: 'pop', pitch: 3 } } })).toEqual([])
     })
+})
+
+test("a shot's preview is its cut's: two cuts of one folder never share one", () => {
+    expect(shotPreviewFile('/r/trailer/x', '/r/trailer/x/main.trailer', 'arrows')).toBe('/r/trailer/x/out/shot-arrows.mp4')
+    expect(shotPreviewFile('/r/trailer/x', '/r/trailer/x/site.trailer', 'arrows')).toBe('/r/trailer/x/out/site-shot-arrows.mp4')
 })

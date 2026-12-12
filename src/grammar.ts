@@ -345,6 +345,8 @@ export interface Sfx {
     line: number
     /** a file, an id the repo's sound resolver knows, or a prompt (`prompt`); `run` for a run's sound */
     id: string
+    /** the name the line wrote, when a header `sound` line gave its file or prompt */
+    name?: string
     /** the id is a quoted prompt the house makes from */
     prompt?: true
     gen?: SoundGen
@@ -1209,6 +1211,13 @@ function cutOf(rest: Word[]): { kind: CutKind; seconds: number } {
     return { kind: k as CutKind, seconds }
 }
 
+/** a short hash of a text (FNV-1a), base 36: a layer's seed from its words */
+const fnv = (text: string): string => {
+    let h = 0x811c9dc5
+    for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+    return (h >>> 0).toString(36)
+}
+
 /** how many times an sfx plays with `every` */
 const SFX_TIMES_MAX = 500
 
@@ -1442,6 +1451,8 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
     let headerFilmRead = false
     /** each `defaults cut` line read at its own clock, by the defaults it belongs to */
     const cutGiven = new Map<Defaults, Cut>()
+    /** the header's `sound <name> …` lines: an sfx of that name plays it */
+    const sounds = new Map<string, { line: number; id: string; prompt?: true; gen?: SoundGen }>()
     clock = null
     const pre = scoreLines(text)
     errors.push(...pre.errors)
@@ -1759,6 +1770,15 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                         presets.set(name, words.map((w) => ({ ...w, line: n })))
                         break
                     }
+                    case 'sound': {
+                        // a sound effect named once for this cut: a file, or a prompt and its words
+                        const name = word('sound', rest[0], /^[a-z][a-z0-9-]*$/)
+                        if (sounds.has(name)) bad(`sound ${name} is already a sound of this file, on line ${sounds.get(name)!.line}`)
+                        const src = rest[1] ?? bad(`sound ${name} wants a file or a "prompt": sound ${name} assets/${name}.wav`)
+                        const p = pairs(`sound ${name}`, rest.slice(2), src.quoted ? { for: at, seed: seedWord } : {}, src.quoted ? ['hit'] : [])
+                        sounds.set(name, { line: n, id: src.quoted ? quoted(`sound ${name}`, src) : pathWord(`sound ${name}`, src), ...(src.quoted ? { prompt: true as const } : {}), ...genOf(p) })
+                        break
+                    }
                     case 'base':
                         once('base')
                         t.base = word('base', rest[0], /^[a-z0-9][a-z0-9-]*$/)
@@ -1801,7 +1821,7 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                         break
                     }
                     default:
-                        bad(`unknown word ${head.text} before the first shot (trailer, size, fps, cuts, music, duck, master, fade-in, vertical, band, watermark, thumbnail, endcard, base, preset, score, track, drums, section, defaults, shot)`)
+                        bad(`unknown word ${head.text} before the first shot (trailer, size, fps, cuts, music, duck, master, fade-in, vertical, band, watermark, thumbnail, endcard, base, preset, sound, score, track, drums, section, defaults, shot)`)
                 }
                 continue
             }
@@ -1894,8 +1914,11 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                     if ((p.every === undefined) !== (p.times === undefined)) bad(`sfx ${r ? 'run' : id}: every and times go together, the time between two plays and how many (every 0.15s times 3)`)
                     // `every … times n`: n plays, each `every` after the one before
                     const plays = (p.times as number | undefined) ?? 1
+                    // a sound the header names: its file or its prompt, the line's own seed and length over its
+                    const own = !r && !prompt ? sounds.get(id) : undefined
+                    const src = own ? { id: own.id, name: id, ...(own.prompt ? { prompt: true as const } : {}), gen: { ...own.gen, ...genOf(p).gen } } : { id, ...(prompt ? { prompt: true as const } : {}), ...genOf(p) }
                     for (let k = 0; k < plays; k++) {
-                        const x: Sfx = { line: n, id, ...(prompt ? { prompt: true as const } : {}), ...(r ? { run: r.run } : {}), ...genOf(p), at: 0, volume: (p.volume as number) ?? 1 }
+                        const x: Sfx = { line: n, ...src, ...(r ? { run: r.run } : {}), at: 0, volume: (p.volume as number) ?? 1 }
                         x.at = landAt(p.at, n, s, (v) => (x.at = v), ['sfx', s.sfx.length, 'at'], k * ((p.every as number | undefined) ?? 0))
                         s.sfx.push(x)
                     }
@@ -1990,6 +2013,16 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
                             landAt(saidAt(w as Word, what), n, s, () => undefined, ['layers', i, beat])
                             return 0
                         })
+                        // its jitter's seed from its own words, never its line: an edit above it draws it the same
+                        const text = rest.map((w) => (w.quoted ? JSON.stringify(w.text) : w.text)).join(' ')
+                        const own = `${s.name}:${fnv(text)}`
+                        const twin = s.layers.filter((x) => x.seed === own || x.seed.startsWith(`${own}:`)).length
+                        const stable = twin ? `${own}:${twin}` : own
+                        const given = rest.some((w) => !w.quoted && w.text === 'seed')
+                        if (l.thing.kind === 'confetti') {
+                            if (!given) l.thing.seed = stable
+                            l.seed = stable
+                        } else if (!given) l.seed = stable
                         s.layers.push(l)
                         // `said("<words>")` in an expression: the second the words start, set once heard
                         const said = new Set(layerExprs(l).flatMap((e) => [...e.expr.matchAll(SAID_CALL)].map((m) => (m[1] ?? m[2])!)))

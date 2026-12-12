@@ -539,7 +539,7 @@ export function montage(t: Trailer, file: string): string {
     const st = starts(t)
     const m = t.music
     const heard = (s: Shot): string =>
-        [s.music ? `music ${s.music.song}` : '', ...s.sfx.map((x) => `sfx ${x.id} at ${secs(x.at)}`), ...s.voices.map((v) => `voice ${v.text ? `"${v.text}"` : v.file} at ${secs(v.at)}`)].filter(Boolean).join('<br>')
+        [s.music ? `music ${s.music.song}` : '', ...s.sfx.map((x) => `sfx ${x.name ?? x.id} at ${secs(x.at)}`), ...s.voices.map((v) => `voice ${v.text ? `"${v.text}"` : v.file} at ${secs(v.at)}`)].filter(Boolean).join('<br>')
     return [
         `# Montage: ${t.name}`,
         '',
@@ -1101,7 +1101,14 @@ export async function auditionScore(l: Loaded, o: BuildOptions): Promise<void> {
     if (existsSync(mid)) o.say(`ok: ${mid} (the score as General MIDI)`)
 }
 
-/** one shot alone with its titles, no sound: out/shot-<name>.mp4 and its nine frames on out/shot-<name>.png */
+/** where a shot's preview is written: out/shot-<name>.mp4 for a folder's main cut, out/<cut>-shot-<name>.mp4 for any
+ *  other, so two cuts of one folder with a shot of the same name never share a preview */
+export const shotPreviewFile = (dir: string, cutFile: string, shot: string): string => {
+    const stem = basename(cutFile).replace(/\.trailer$/, '')
+    return join(dir, 'out', `${stem === 'main' ? '' : `${stem}-`}shot-${shot}.mp4`)
+}
+
+/** one shot alone with its titles, no sound: its preview file (shotPreviewFile) and its nine frames beside it, a png */
 export async function previewShot(l: Loaded, name: string, o: BuildOptions): Promise<void> {
     const t0 = performance.now()
     const s = l.t.shots.find((x) => x.name === name) ?? refuse(`no shot ${name} in ${relative(o.cwd, l.file)}: ${l.t.shots.map((x) => x.name).join(', ')}`)
@@ -1113,7 +1120,8 @@ export async function previewShot(l: Loaded, name: string, o: BuildOptions): Pro
     const one: Trailer = { ...l.t, name: `${l.t.name}-shot-${name}`, music: null, fadeIn: 0, shots: [{ ...s, cut: { line: s.line, kind: 'hard', seconds: 0 }, sfx: [], voices: [], music: null }] }
     const takes = await filmAll(l, await worldOf(l), o.refilm, o.say, withCells(l, [name]))
     const input = await stitchInput(l, takes, one.shots, true)
-    const out = join(outDir(l), `shot-${name}.mp4`)
+    outDir(l)
+    const out = shotPreviewFile(l.dir, l.file, name)
     await stitch({ ...input, t: one, out, cache: trailerCache(l.root, 'pieces'), silent: true })
     const sheet = out.replace(/\.mp4$/, '.png')
     await sheetOf(out, s.length, sheet)

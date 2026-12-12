@@ -72,6 +72,12 @@ export const HEADER: Readonly<Record<string, LineDoc>> = {
         means: 'what every line of that kind starts from, in every shot; a line\'s own word wins, a section\'s defaults win over these (Defaults)',
         example: 'defaults voice by narrator at 0.3s',
     },
+    sound: {
+        form: 'sound <name> <file|"prompt"> [<words>]',
+        means: "a sound effect named once for the cut: `sfx <name>` plays it, and the montage page says its name; over the project's `sounds` and the built-in sound of the same name",
+        example: 'sound pop assets/pop.flac',
+        words: { for: "a prompt's length (default 2 s)", seed: 'another seed is another take', hit: 'a made sound keeps its first hit alone' },
+    },
     preset: { form: 'preset <name> <words>', means: 'words named once and used as `+<name>` on a film or title line; a later word of the line wins', example: 'preset hero style big in pop out fade' },
     base: { form: 'base <id>', means: 'the global process a page film reaches (the dev server it films), as the host resolves it', example: 'base web' },
     score: {
