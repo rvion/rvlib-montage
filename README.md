@@ -97,19 +97,19 @@ And more: grids and slanted splits of several takes, upright shorts with their o
 ### Chimeron, a game by Pinky Plush
 
 <p align="center">
-  <img src="docs/readme/chimeron.gif" alt="Chimeron's trailer: a spirit snares a foe with roots, then a comet falls on it; then the logo pops over the town" width="520" />
+  <img src="docs/readme/made-with.gif" alt="the game's trailer: a spirit snares a foe with roots, then a comet falls on it; then the logo pops over the town" width="520" />
 </p>
 
 The trailer of Chimeron: Spirit Bound, a monster-collecting action RPG, is one `.trailer` file: 89 shots over 2:51, 38 sections, every title and cut, and its whole score written beside the shots. The game films itself: `film battle`, `film play`, `film scene` and `film still` are Chimeron's own shot kinds, so each shot is a fight or a walk the game plays again from its words, and films again when the game changes.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/readme/chimeron-region.webp" alt="a town of the game, the hero as a red spirit on a path, the title Wander a whole region in their skin" /></td>
-<td width="50%"><img src="docs/readme/chimeron-looks.webp" alt="the hero among spirits of many looks, the title Spirits come in many looks" /></td>
+<td width="50%"><img src="docs/readme/made-with-region.webp" alt="a town of the game, the hero as a red spirit on a path, the title Wander a whole region in their skin" /></td>
+<td width="50%"><img src="docs/readme/made-with-looks.webp" alt="the hero among spirits of many looks, the title Spirits come in many looks" /></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/readme/chimeron-games.webp" alt="nine minigames playing in a grid, the title Games in every corner" /></td>
-<td width="50%"><img src="docs/readme/chimeron-logo.webp" alt="the logo Chimeron Spirit Bound over the town from above" /></td>
+<td width="50%"><img src="docs/readme/made-with-games.webp" alt="nine minigames playing in a grid, the title Games in every corner" /></td>
+<td width="50%"><img src="docs/readme/made-with-logo.webp" alt="the logo Chimeron Spirit Bound over the town from above" /></td>
 </tr>
 </table>
 
