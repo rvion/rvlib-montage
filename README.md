@@ -97,8 +97,8 @@ And more: grids and slanted splits of several takes, upright shorts with their o
 You need [Bun](https://bun.sh) 1.3 or later and `ffmpeg` on the PATH.
 
 ```sh
-bunx rvlib-montage init             # → trailer/hello/main.trailer, montage.config.ts, its start and end images
-bunx rvlib-montage trailer/hello    # → trailer/hello/out/hello.mp4, in a few seconds, offline
+bunx rvlib-montage init             # → trailer/hello/main.trailer and montage.config.ts
+bunx rvlib-montage trailer/hello    # → trailer/hello/out/hello.mp4, offline, in seconds
 ```
 
 `npx rvlib-montage …` works the same when Bun is installed. To keep the command, or to use the engine in a program:
@@ -108,7 +108,7 @@ bun add -g rvlib-montage            # the command, anywhere
 bun add rvlib-montage               # the engine, in a program (Embedding it, below)
 ```
 
-The examples of this repository build from a clone: `bun src/cli.ts examples/tour`, `examples/stage`, `examples/envelopes`, and `examples/hello`, whose music is a score written in the file.
+The examples of this repository build from a clone: `bun src/cli.ts examples/tour`, `examples/envelopes`, and `examples/hello`, whose music is a score written in the file; `bun src/cli.ts shot hello examples/stage` draws the stage shot alone.
 
 ## The commands
 
