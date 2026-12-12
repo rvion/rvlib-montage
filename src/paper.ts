@@ -56,6 +56,32 @@ export function paperGround(color: string, [W, H]: readonly [number, number]): C
     return c
 }
 
+/** a picture as an image layer sizes it: `cover` the frame as a ground does, `fit` into a box, then a paper `frame`
+ *  around it (its bottom as wide as its second number, a print's); else as it is */
+export function framed(img: { width: number; height: number }, th: Extract<Thing, { kind: 'image' }>, [W, H]: readonly [number, number]): { src: unknown; w: number; h: number } {
+    if (!th.cover && !th.fit && !th.frame) return { src: img, w: img.width, h: img.height }
+    const m = canvasLib()
+    if (th.cover) {
+        const k = Math.max(W / img.width, H / img.height)
+        const [w, h] = [Math.round(img.width * k), Math.round(img.height * k)]
+        const c = m.createCanvas(W, H)
+        const g = c.getContext('2d')
+        g.imageSmoothingQuality = 'high'
+        g.drawImage(img as Canvas, Math.round((W - w) / 2), Math.round((H - h) / 2), w, h)
+        return { src: c, w: W, h: H }
+    }
+    const k = th.fit ? Math.min(th.fit[0] / img.width, th.fit[1] / img.height) : 1
+    const [w, h] = [Math.round(img.width * k), Math.round(img.height * k)]
+    const [side, bottom] = th.frame ?? [0, 0]
+    const c = m.createCanvas(w + side * 2, h + side + bottom)
+    const g = c.getContext('2d')
+    g.fillStyle = th.paper ?? '#fdfcf8'
+    if (th.frame) g.fillRect(0, 0, c.width, c.height)
+    g.imageSmoothingQuality = 'high'
+    g.drawImage(img as Canvas, side, side, w, h)
+    return { src: c, w: c.width, h: c.height }
+}
+
 /** `sp` on a canvas padded for its shadow: dx, dy down right, a blur, an opacity; the shadow a warm dark */
 export function withShadow<T extends Src>(sp: T, [dx, dy, blur, op]: readonly [number, number, number, number]): { src: Canvas; w: number; h: number } {
     if (op <= 0) return { src: sp.src as Canvas, w: sp.w, h: sp.h }
@@ -127,7 +153,7 @@ export function paperThing(th: Extract<Thing, { kind: PaperThing }>, text: strin
     }
     switch (th.kind) {
         case 'label': {
-            const [px, py] = [30, 16]
+            const [px, py] = th.pad ?? [30, 16]
             const lh = size * 1.18
             const w = lw + px * 2
             const h = lh * lines.length + py * 2
@@ -237,7 +263,7 @@ export function paperThing(th: Extract<Thing, { kind: PaperThing }>, text: strin
 /** light rays from (cx, cy), turning `spin` radians a second */
 export function rays(g: SKRSContext2D, cx: number, cy: number, t: number, th: Extract<Thing, { kind: 'rays' }>, reach: number): void {
     g.fillStyle = th.color
-    const half = Math.PI / th.count / 2.8
+    const half = 1.44 / th.count
     for (let k = 0; k < th.count; k++) {
         const a = (k * 2 * Math.PI) / th.count + t * th.spin
         g.beginPath()
@@ -279,7 +305,11 @@ export function confetti(g: SKRSContext2D, u: number, th: Extract<Thing, { kind:
         g.translate(x, y)
         g.rotate(a)
         g.fillStyle = col
-        g.fillRect(-sz, -sz * flat, sz * 2, sz * flat * 2)
+        if (th.round) {
+            g.beginPath()
+            g.arc(0, 0, sz, 0, Math.PI * 2)
+            g.fill()
+        } else g.fillRect(-sz, -sz * flat, sz * 2, sz * flat * 2)
         g.restore()
     }
 }
@@ -322,7 +352,7 @@ export function bustBox(alpha: Uint8Array, w: number, h: number, nudge: [number,
 
 /** a picture with an alpha as a paper cut out, a png kept by its bytes and words: `bust` cropped to head and
  *  shoulders, scaled to `height`, its colour lifted, its alpha made sharp, a white paper edge `edge` pixels wide */
-export async function cutoutPng(file: string, th: Extract<Thing, { kind: 'cutout' }>, dir: string): Promise<string> {
+export async function cutoutPng(file: string, th: { bust: boolean; edge: number; height: number; nudge: [number, number]; head: number }, dir: string): Promise<string> {
     const key = createHash('sha1').update(readFileSync(file)).update(JSON.stringify([1, th.bust, th.edge, th.height, th.nudge, th.head])).digest('hex').slice(0, 16)
     const out = join(dir, `cutout-${key}.png`)
     if (existsSync(out)) return out

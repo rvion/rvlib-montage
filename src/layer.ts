@@ -12,16 +12,17 @@ export const PAPER_THINGS = ['label', 'stamp', 'bubble', 'badge', 'note'] as con
 export type PaperThing = (typeof PAPER_THINGS)[number]
 
 export type Thing =
-    /** a picture or an svg file */
-    | { kind: 'image'; path: Text }
+    /** a picture or an svg file; `cover`: scaled to fill the frame as a ground is; `fit`: scaled down into a box;
+     *  `frame`: a paper border, its bottom wider (a print) */
+    | { kind: 'image'; path: Text; cover: boolean; fit: [number, number] | null; frame: [number, number] | null; paper: string | null }
     /** a picture with an alpha drawn as a paper cut out: a white edge, its colour lifted; `bust` crops head and shoulders */
-    | { kind: 'cutout'; path: Text; bust: boolean; edge: number; height: number; nudge: [number, number]; head: number }
+    | { kind: 'cutout'; path: Text; bust: boolean; edge: number; height: number; nudge: [Val, Val]; head: Val }
     /** words on paper, each its own shape: a torn label, an ink stamp, a speech bubble, a name badge, a post-it */
-    | { kind: PaperThing; text: Text; size: number; font: string | null; weight: number | null; ink: string | null; paper: string | null; tail: 'left' | 'right'; head: string | null }
+    | { kind: PaperThing; text: Text; size: number; font: string | null; weight: number | null; ink: string | null; paper: string | null; tail: 'left' | 'right'; head: string | null; pad: [number, number] | null }
     /** light rays turning about the layer's place */
     | { kind: 'rays'; color: string; spin: number; count: number }
-    /** paper confetti: still, or falling from the layer's `at` */
-    | { kind: 'confetti'; count: number; seed: string; fall: number; size: [number, number]; colors: string[] }
+    /** paper confetti: still, or falling from the layer's `at`; `round`: dots */
+    | { kind: 'confetti'; count: number; seed: string; fall: number; size: [number, number]; colors: string[]; round: boolean }
     /** the whole frame in one colour, under the layer's alpha */
     | { kind: 'fill'; color: string }
 
@@ -63,6 +64,8 @@ export interface Layer {
     shadow: [number, number, number, number] | null
     /** the seed of its jitter and its confetti, by default its line */
     seed: string
+    /** only this rectangle of the frame shows it: x, y, w, h in pixels of the frame */
+    clip: [number, number, number, number] | null
 }
 
 export interface LayerWord {
@@ -163,25 +166,41 @@ function thingOf(ws: LayerWord[], line: number): { thing: Thing; rest: LayerWord
         return { got, rest }
     }
     switch (kind) {
-        case 'image':
-            return { thing: { kind, path: pathOf('layer image', ws[1], line) }, rest: ws.slice(2) }
+        case 'image': {
+            const path = pathOf('layer image', ws[1], line)
+            const box = (w: LayerWord | undefined, k: string): [number, number] => {
+                const m = /^(\d+)x(\d+)$/.exec(w?.text ?? '')
+                return m ? [Number(m[1]), Number(m[2])] : bad(`${k} wants WxH in pixels`)
+            }
+            const { got, rest } = own(
+                {
+                    fit: box,
+                    frame: (w, k) => {
+                        const p = (w?.text ?? '').split(',').map(Number)
+                        return (p.length === 1 || p.length === 2) && p.every((x) => Number.isFinite(x) && x >= 0 && x <= 400) ? [p[0]!, p[1] ?? p[0]!] : bad(`${k} wants <px>[,<bottom px>]`)
+                    },
+                    paper: (w, k) => colorOf(k, w),
+                },
+                ['cover'],
+                2,
+            )
+            if (got.cover && (got.fit || got.frame)) bad('layer image: cover fills the frame; fit and frame size a picture of its own')
+            return { thing: { kind, path, cover: got.cover === true, fit: (got.fit as [number, number]) ?? null, frame: (got.frame as [number, number]) ?? null, paper: (got.paper as string) ?? null }, rest }
+        }
         case 'cutout': {
             const path = pathOf('layer cutout', ws[1], line)
             const { got, rest } = own(
                 {
                     edge: (w, k) => numOf(k, w, 0, 60),
                     height: (w, k) => numOf(k, w, 16, 4000),
-                    nudge: (w, k) => {
-                        const p = (w?.text ?? '').split(',').map(Number)
-                        return p.length === 2 && p.every((x) => Number.isFinite(x) && Math.abs(x) <= 3) ? p : bad(`${k} wants <dx>,<dy> in head widths, -3 to 3`)
-                    },
-                    head: (w, k) => numOf(k, w, 0.2, 5),
+                    nudge: (w, k) => pairOf(k, w, line),
+                    head: (w, k) => valOf(k, w?.text, line),
                 },
                 ['bust'],
                 2,
             )
             if ((got.nudge || got.head) && !got.bust) bad('layer cutout: nudge and head move a bust\'s crop: write bust too')
-            return { thing: { kind, path, bust: got.bust === true, edge: (got.edge as number) ?? 6, height: (got.height as number) ?? 520, nudge: (got.nudge as [number, number]) ?? [0, 0], head: (got.head as number) ?? 1 }, rest }
+            return { thing: { kind, path, bust: got.bust === true, edge: (got.edge as number) ?? 6, height: (got.height as number) ?? 520, nudge: (got.nudge as [Val, Val]) ?? [0, 0], head: (got.head as Val) ?? 1 }, rest }
         }
         case 'label':
         case 'stamp':
@@ -198,10 +217,15 @@ function thingOf(ws: LayerWord[], line: number): { thing: Thing; rest: LayerWord
                     paper: (w, k) => colorOf(k, w),
                     tail: (w, k) => (w?.text === 'left' || w?.text === 'right' ? w.text : bad(`${k} wants left|right`)),
                     head: (w, k) => (w?.quoted ? w.text : bad(`${k} wants a quoted word, "HELLO"`)),
+                    pad: (w, k) => {
+                        const p = (w?.text ?? '').split(',').map(Number)
+                        return p.length === 2 && p.every((x) => Number.isFinite(x) && x >= 0 && x <= 400) ? p : bad(`${k} wants <x>,<y> in pixels`)
+                    },
                 },
                 [],
                 2,
             )
+            if (got.pad && kind !== 'label') bad(`layer ${kind}: pad is a label's`)
             if (got.tail && kind !== 'bubble') bad(`layer ${kind}: tail is a bubble's`)
             if (got.head && kind !== 'badge') bad(`layer ${kind}: head is a badge's`)
             const thing: Thing = {
@@ -214,6 +238,7 @@ function thingOf(ws: LayerWord[], line: number): { thing: Thing; rest: LayerWord
                 paper: (got.paper as string) ?? null,
                 tail: (got.tail as 'left' | 'right') ?? 'left',
                 head: (got.head as string) ?? null,
+                pad: (got.pad as [number, number]) ?? null,
             }
             return { thing, rest }
         }
@@ -236,11 +261,11 @@ function thingOf(ws: LayerWord[], line: number): { thing: Thing; rest: LayerWord
                         return c.length > 0 && c.every((x) => COLOR.test(x)) ? c : bad(`${k} wants colours, #e6463c,#3c78d2`)
                     },
                 },
-                [],
+                ['round'],
                 1,
             )
             return {
-                thing: { kind, count: (got.count as number) ?? 110, seed: (got.seed as string) ?? `${line}`, fall: (got.fall as number) ?? 0, size: (got.size as [number, number]) ?? [10, 20], colors: (got.colors as string[]) ?? CONFETTI },
+                thing: { kind, count: (got.count as number) ?? 110, seed: (got.seed as string) ?? `${line}`, fall: (got.fall as number) ?? 0, size: (got.size as [number, number]) ?? [10, 20], colors: (got.colors as string[]) ?? CONFETTI, round: got.round === true },
                 rest,
             }
         }
@@ -280,6 +305,7 @@ export function layerLine(ws: LayerWord[], line: number, time: (what: string, w:
         reveal: 1,
         shadow: null,
         seed: `${line}`,
+        clip: null,
     }
     const seen = new Set<string>()
     for (let i = 0; i < rest.length; i++) {
@@ -354,6 +380,12 @@ export function layerLine(ws: LayerWord[], line: number, time: (what: string, w:
                 l.seed = w!.text
                 break
             }
+            case 'clip': {
+                const p = (v()?.text ?? '').split(',').map(Number)
+                if (p.length !== 4 || p.some((x) => !Number.isFinite(x))) bad(`${what} wants <x>,<y>,<w>,<h> in pixels of the frame`)
+                l.clip = p as [number, number, number, number]
+                break
+            }
             case 'shadow': {
                 // a bare shadow takes the paper look's: 9,11 down right, a blur of 7, 38 % opacity
                 const w = rest[i + 1]
@@ -366,7 +398,7 @@ export function layerLine(ws: LayerWord[], line: number, time: (what: string, w:
                 break
             }
             default:
-                bad(`layer ${thing.kind}: unknown word ${k.text} (pos, anchor, scale, rot, alpha, flip, at, until, in, out, boil, hop, reveal, shadow, each, name, on, seed)`)
+                bad(`layer ${thing.kind}: unknown word ${k.text} (pos, anchor, scale, rot, alpha, flip, at, until, in, out, boil, hop, reveal, shadow, each, name, on, seed, clip)`)
         }
     }
     if (l.out && l.until === null) bad('layer: out needs until, the time it is gone')
@@ -380,6 +412,11 @@ export function layerExprs(l: Layer): { key: string; expr: string; line: number 
         if (v !== null && v !== undefined && typeof v === 'object') out.push({ key, expr: v.expr, line: v.line })
     }
     if ('path' in l.thing) add('path', l.thing.path)
+    if (l.thing.kind === 'cutout') {
+        add('nudgeX', l.thing.nudge[0])
+        add('nudgeY', l.thing.nudge[1])
+        add('head', l.thing.head)
+    }
     if ('text' in l.thing) add('text', l.thing.text)
     add('x', l.pos?.[0])
     add('y', l.pos?.[1])

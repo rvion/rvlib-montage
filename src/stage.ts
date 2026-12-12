@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path'
 import type { Shot, StageGround, Trailer } from './grammar.ts'
 import { type Layer, layerExprs, layerFiles } from './layer.ts'
-import { cutoutPng, paperGround, paperThing, rays, confetti, withShadow } from './paper.ts'
+import { confetti, cutoutPng, framed, paperGround, paperThing, rays, withShadow } from './paper.ts'
 import { back, clamp, ease, easeIn, rnd } from './stage-kit.ts'
 import { canvasLib, loadImage } from './util/canvas-lib.ts'
 import type { Image } from '@napi-rs/canvas'
@@ -170,15 +170,17 @@ async function render(a: StageInput, rate: number, fns: Fn[], index: Map<Layer, 
         const th = l.thing
         if (th.kind === 'rays' || th.kind === 'confetti' || th.kind === 'fill') return null
         const word = 'path' in th ? (typeof th.path === 'string' ? th.path : String(evalAt(l, 'path', t, i, ''))) : typeof th.text === 'string' ? th.text : String(evalAt(l, 'text', t, i, ''))
-        const k = JSON.stringify([l.thing, word, l.shadow])
+        // a cut out's crop may differ by copy: its nudge and head read at the start, for copy i
+        const crop = th.kind === 'cutout' ? { nudge: [num(l, 'nudgeX', th.nudge[0], 0, i), num(l, 'nudgeY', th.nudge[1], 0, i)] as [number, number], head: num(l, 'head', th.head, 0, i) } : null
+        const k = JSON.stringify([l.thing, word, l.shadow, crop])
         const got = sprites.get(k)
         if (got) return got
         let sp: Sprite
         if (th.kind === 'image' || th.kind === 'cutout') {
             const file = a.fileOf(word)
             if (!file || !existsSync(file)) throw new Error(`line ${l.line}: shot ${s.name}: layer ${th.kind} ${word}: no such file`)
-            const img = th.kind === 'image' ? await loadImage(file) : await loadImage(await cutoutPng(file, th, join(a.cache, 'cutouts')))
-            sp = { src: img, w: img.width, h: img.height }
+            const img = th.kind === 'image' ? await loadImage(file) : await loadImage(await cutoutPng(file, { ...th, ...crop! }, join(a.cache, 'cutouts')))
+            sp = th.kind === 'image' ? (framed(img, th, [W, H]) as Sprite) : { src: img, w: img.width, h: img.height }
             const sh = l.shadow ?? (th.kind === 'cutout' ? ([9, 11, 7, 0.38] as const) : null)
             if (sh) sp = withShadow(sp, sh)
         } else sp = paperThing(th, word, l.shadow, l.seed)
@@ -254,36 +256,36 @@ async function render(a: StageInput, rate: number, fns: Fn[], index: Map<Layer, 
                     if (!p) continue
                     const pp = parent ? (placed.get(parent)![parent.each > 1 ? Math.min(i, parent.each - 1) : 0] ?? null) : null
                     if (parent && !pp) continue
+                    const th = l.thing
+                    const sp = th.kind === 'fill' || th.kind === 'rays' || th.kind === 'confetti' ? null : await spriteOf(l, t, i)
+                    g.save()
                     g.setTransform(1, 0, 0, 1, 0, 0)
+                    if (l.clip) {
+                        g.beginPath()
+                        g.rect(...l.clip)
+                        g.clip()
+                    }
                     g.globalAlpha = p.alpha * (pp?.alpha ?? 1)
+                    // a child rides its parent's place, turn and scale, never its mirror: its words read the right way
                     if (pp) {
                         g.translate(pp.x, pp.y)
                         g.rotate((pp.rot * Math.PI) / 180)
-                        g.scale(pp.sx * (parent!.flip ? -1 : 1), pp.sy)
+                        g.scale(pp.sx, pp.sy)
                     }
-                    const th = l.thing
                     if (th.kind === 'fill') {
                         g.setTransform(1, 0, 0, 1, 0, 0)
                         g.fillStyle = th.color
                         g.fillRect(0, 0, W, H)
-                        continue
+                    } else if (th.kind === 'rays') rays(g, p.x, p.y, t, th, Math.max(W, H) * 1.4)
+                    else if (th.kind === 'confetti') confetti(g, t - num(l, 'at', l.at, t, i), th, [W, H], `${l.seed}:${i}`)
+                    else if (sp && sp.w * p.reveal >= 0.5) {
+                        g.translate(p.x, p.y)
+                        g.rotate((p.rot * Math.PI) / 180)
+                        g.scale(p.sx * (l.flip ? -1 : 1), p.sy)
+                        const w = sp.w * p.reveal
+                        g.drawImage(sp.src as Image, 0, 0, w, sp.h, -l.anchor[0] * sp.w, -l.anchor[1] * sp.h, w, sp.h)
                     }
-                    if (th.kind === 'rays') {
-                        rays(g, p.x, p.y, t, th, Math.max(W, H) * 1.4)
-                        continue
-                    }
-                    if (th.kind === 'confetti') {
-                        confetti(g, t - num(l, 'at', l.at, t, i), th, [W, H], `${l.seed}:${i}`)
-                        continue
-                    }
-                    const sp = await spriteOf(l, t, i)
-                    if (!sp) continue
-                    g.translate(p.x, p.y)
-                    g.rotate((p.rot * Math.PI) / 180)
-                    g.scale(p.sx * (l.flip ? -1 : 1), p.sy)
-                    const w = sp.w * p.reveal
-                    if (w < 0.5) continue
-                    g.drawImage(sp.src as Image, 0, 0, w, sp.h, -l.anchor[0] * sp.w, -l.anchor[1] * sp.h, w, sp.h)
+                    g.restore()
                 }
             }
             await enc.write(canvas.data())
