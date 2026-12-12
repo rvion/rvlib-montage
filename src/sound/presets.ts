@@ -121,7 +121,8 @@ export function maskOf(words: string | undefined): [number, number][] {
 /** a line read by a voice that speaks */
 function voicePreset(a: SoundAsk, voice: TrailerVoice, brand: TrailerSoundInput | undefined): SoundRun {
     // the comfy-ts folder is in the words, so another folder makes the sound again
-    const comfy = brand?.comfy ? ['--comfy', q(brand.comfy)] : []
+    const folder = ('comfy' in voice ? voice.comfy : undefined) ?? brand?.comfy
+    const comfy = folder ? ['--comfy', q(folder)] : []
     const v = voiceFlags(voice)
     return { cmd: [`${host().soundCommand} voice`, q(a.text), ...v.flags, ...('eleven' in voice ? [] : comfy), '--seed', String(a.seed ?? 1), '--out {out}'].join(' '), ...(v.reads.length ? { reads: v.reads } : {}), remote: true }
 }

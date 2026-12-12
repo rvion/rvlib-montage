@@ -21,3 +21,4 @@ This folder is the project's internal wiki and its SPEC. Update the page BEFORE 
 | a session starts: work offloaded at the last close, read FIRST | `.shipkit/handoff.md` |
 | recent changes and why | → agent/changelog.md |
 | the language, every word | README.md, The language |
+| a project's brand, voices, film kinds, commands | `src/config.ts` (`montage.config.ts`, read by the default host; a host merges it with `brandWithConfig`), README.md, Project config |

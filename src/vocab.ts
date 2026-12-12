@@ -8,15 +8,28 @@ import type { FilmVerb } from './grammar.ts'
 import { type Words, wordsProblem } from './words.ts'
 import { atomicWriteJson } from './util/atomic-write.ts'
 import { host } from './host.ts'
+import { configRows, loadConfig } from './config.ts'
 
-/** the project CLI's argv from the `cli` script of package.json, null when there is none */
-export function projectCli(root: string): string[] | null {
+/** the `cli` script of package.json as argv, null when there is none */
+export function ownCli(root: string): string[] | null {
     const pkg = join(root, 'package.json')
     if (!existsSync(pkg)) return null
     const cli = (JSON.parse(readFileSync(pkg, 'utf8')) as { scripts?: Record<string, string> }).scripts?.cli
     if (typeof cli !== 'string' || cli.trim() === '') return null
     return cli.trim().split(/\s+/)
 }
+
+/** the verb of montage's own command line that films a row: a kind of the config, else the project CLI's row */
+export const ROW_VERB = 'row'
+
+/** the argv that films a row: montage's `row` verb when the config declares film kinds (it hands the others to the
+ *  `cli` script), else the `cli` script; null when the repo has neither */
+export function projectCli(root: string): string[] | null {
+    if (configRows(loadConfig(root)).length === 0) return ownCli(root)
+    return [process.execPath, join(import.meta.dir, 'cli.ts'), ROW_VERB, root]
+}
+
+const isRowCli = (cli: readonly string[]): boolean => cli[2] === ROW_VERB && cli[1] === join(import.meta.dir, 'cli.ts')
 
 /** a row's declared words, checked: a declaration that is no declaration is the CLI's error, said loud */
 function wordsOf(path: string[], words: unknown): { words?: Words } {
@@ -110,6 +123,13 @@ const askInChild: AskCli = (argv, cwd) => {
  *  once per process (the prune and a watch read many cuts), and not at all while its last answer's sources hold */
 export function readVocab(root: string, cli: readonly string[] | null, ask: AskCli = askInChild): FilmVerb[] | null {
     if (cli === null) return null
+    if (isRowCli(cli)) {
+        // the config's kinds are read in process; the project CLI's rows beside them, a kind of the config winning
+        const own = ownCli(root)
+        const mine = configRows(loadConfig(root))
+        const names = new Set(mine.map((r) => r.path.join(' ')))
+        return [...mine, ...((own ? readVocab(root, own, ask) : null) ?? []).filter((r) => !names.has(r.path.join(' ')))]
+    }
     const line = cli.join(' ')
     const k = `${root}\0${line}`
     const had = asked.get(k)

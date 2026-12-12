@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path'
 import { decode, envelope, finish, finishVoice, measure, measureLine, trimOf, waveformPng } from './audio.ts'
 import type { TrailerVoice, VoiceTweak } from './brand.ts'
 import { comfyModule, comfyRun } from './comfy.ts'
-import { elevenAsk, elevenCredits, elevenKey, elevenSpeak } from './eleven.ts'
+import { ELEVEN_SECRET, elevenAsk, elevenCredits, elevenKey, elevenSpeak } from './eleven.ts'
+import { host } from '../host.ts'
 import { fluidRender } from './fluid.ts'
 import { channelLevels, ffmpeg } from '../ffmpeg.ts'
 import { soundCache } from './run.ts'
@@ -130,7 +131,9 @@ export async function genVoice(o: { root: string; text: string; voice: TrailerVo
     await scratch(async (dir) => {
         let raw: string
         if ('eleven' in v) {
-            const key = elevenKey(o.elevenKey)
+            // the env, else the argv the config names, else the host's secret store
+            const key = process.env.ELEVENLABS_API_KEY?.trim() || (o.elevenKey?.length ? elevenKey(o.elevenKey) : await host().secret(ELEVEN_SECRET))
+            if (!key) throw new Error('no ElevenLabs key: set ELEVENLABS_API_KEY, or name the argv that prints it as elevenKey in montage.config.ts')
             const line = { key, voice: v.eleven, text: o.text, seed: o.seed, model: v.model, stability: v.stability, similarity: v.similarity, speed: v.speed, language: v.language }
             // the paid answer is kept the moment it lands: a make killed after it never bills again
             raw = join(soundCache(o.root), `eleven-${elevenAsk(line)}.mp3`)

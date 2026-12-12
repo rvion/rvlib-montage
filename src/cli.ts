@@ -26,6 +26,7 @@ usage
   rvlib-montage sound credits                         the ElevenLabs characters left
 
 No file: the one .trailer under trailer/<name>/. A folder: its main.trailer. Outputs land in trailer/<name>/out/.
+A project's brand, voices, film kinds and commands: montage.config.ts at its root (the README, Project config).
 The language: https://github.com/rvion/rvlib-montage#the-language
 `
 
@@ -59,14 +60,34 @@ const rootOf = (cwd: string): string => {
     }
 }
 
+/** the help's lines of the project's own commands and film kinds, from its montage.config.ts */
+async function projectHelp(root: string): Promise<string> {
+    const { configFile, loadConfig } = await import('./config.ts')
+    if (!configFile(root)) return ''
+    const c = loadConfig(root)
+    const rows = [
+        ...Object.entries(c?.commands ?? {}).map(([k, v]) => `  rvlib-montage ${k.padEnd(38)}${v.description}`),
+        ...Object.entries(c?.films ?? {}).map(([k, v]) => `  film ${k.padEnd(46)}a ${v.film}${v.description ? `: ${v.description}` : ''}`),
+    ]
+    return rows.length ? `\nthis project (montage.config.ts)\n${rows.join('\n')}\n` : ''
+}
+
 async function main(argv: readonly string[]): Promise<number> {
+    const say = (l: string): void => void process.stdout.write(`${l}\n`)
+    // a film row of the config, called by a build with the row's raw words: never read as flags
+    if (argv[0] === 'row') return (await import('./config.ts')).runRow(resolve(argv[1] ?? '.'), argv.slice(2), say)
     const { words, flags } = parseArgs(argv)
+    const cwd = process.cwd()
+    const w = { root: typeof flags['--root'] === 'string' ? resolve(flags['--root']) : rootOf(cwd), cwd, say }
     if (flags['--help'] || words[0] === 'help') {
-        process.stdout.write(HELP)
+        process.stdout.write(HELP + (await projectHelp(w.root)))
         return 0
     }
-    const cwd = process.cwd()
-    const w = { root: typeof flags['--root'] === 'string' ? resolve(flags['--root']) : rootOf(cwd), cwd, say: (l: string) => void process.stdout.write(`${l}\n`) }
+    // a command of the project's config, when the first word names one and no file
+    if (words[0] !== undefined && !VERBS.has(words[0]) && !existsSync(words[0])) {
+        const ran = await (await import('./config.ts')).runCommand(w.root, words[0], argv.slice(argv.indexOf(words[0]) + 1), say)
+        if (ran !== null) return ran
+    }
     const v = await import('./verbs.ts')
     const { Refused } = await import('./build.ts')
     const str = (k: string): string | undefined => (typeof flags[k] === 'string' ? (flags[k] as string) : undefined)

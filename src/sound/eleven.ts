@@ -1,7 +1,7 @@
 // ElevenLabs, the paid voice: one line spoken by a voice id, a clip heard back to its words (Scribe), and the account's
 // characters left. The key comes from
-// ELEVENLABS_API_KEY, else from the argv the brand names (`trailer.elevenKey`, a secret manager read), and is never
-// printed
+// ELEVENLABS_API_KEY, else from the argv the config names (`elevenKey`, a secret manager read), else the host's secret
+// store, and is never printed
 import { dayStamp } from '../util/day-stamp.ts'
 const API = 'https://api.elevenlabs.io'
 const FORMAT = 'mp3_44100_128'
@@ -11,7 +11,7 @@ export const ELEVEN_MODEL = 'eleven_v3'
 export function elevenKey(command: readonly string[] | undefined): string {
     const env = process.env.ELEVENLABS_API_KEY?.trim()
     if (env) return env
-    if (!command?.length) throw new Error('no ElevenLabs key: set ELEVENLABS_API_KEY, or name the argv that prints it in the brand (trailer.elevenKey)')
+    if (!command?.length) throw new Error('no ElevenLabs key: set ELEVENLABS_API_KEY, or name the argv that prints it as elevenKey in montage.config.ts')
     const r = Bun.spawnSync([...command], { stdout: 'pipe', stderr: 'pipe' })
     const k = r.stdout.toString().trim()
     if (r.exitCode !== 0 || !k) throw new Error(`no ElevenLabs key: ${command.join(' ')} printed none (exit ${r.exitCode})`)

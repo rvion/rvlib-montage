@@ -83,6 +83,43 @@ bun add rvlib-montage               # the engine, in a program
 
 No file: the one `.trailer` under `trailer/<name>/`. A folder: its `main.trailer`. Outputs land in `out/` beside the file, with a `.gitignore` of their own. The cache lives in `.montage/cache/` of the repo.
 
+## Project config
+
+One file at the repo root, `montage.config.ts`, holds what a project adds: its brand, title styles, voices, its own shot kinds and its own commands. Every cut of the repo reads it; `rvlib-montage --help` lists what it adds.
+
+```ts
+import { defineMontage } from 'rvlib-montage'
+
+export default defineMontage({
+    brand: { name: 'Pong', palette: { bg: '#1d1b2e', accent: '#ffb547', ink: '#fbf5ea' }, look: { font: { family: 'Fredoka', weight: 700 } } },
+    styles: { hero: 'size 96 color #fff in rise out fade' },
+    voice: 'narrator',
+    voices: {
+        narrator: { eleven: 'TX3LPaxmHKxFdv7VOQHJ', stability: 0.5 },
+        guide: { design: 'a warm, clear narrator, close to the microphone', line: 'Every story starts somewhere.', seed: 7, comfy: 'my-modules' },
+    },
+    elevenKey: ['op', 'read', 'op://dev/elevenlabs/key'],
+    films: {
+        'app tour': { film: 'clip', run: 'bun scripts/tour.ts --out {out} --seconds {seconds} {args}' },
+        'flat color': { film: 'still', words: { color: { type: 'word', arg: 1 } }, run: async (t) => { /* write t.out at t.size */ } },
+    },
+    commands: { publish: { description: 'upload the last build', run: 'bun scripts/publish.ts' } },
+})
+```
+
+| key | what it gives |
+|---|---|
+| `brand` | the name, palette and `look` every cut wears: the card's ground, title colours, face, logo, a short's lockup |
+| `styles` | title styles by name: `title "…" style hero` |
+| `voice`, `voices` | the voice every `voice "<line>"` reads, and the others for `voice "<line>" by <name>`: an ElevenLabs id (`eleven`, with `stability`, `similarity`, `speed`, `model`), a clip comfy-ts clones (`clone`), a voice comfy-ts designs (`design`, `line`, `seed`, `comfy`), or your own takes (`record`). A line is made once and kept by its words and its voice |
+| `comfy`, `elevenKey` | the comfy-ts module folder the free generators run; the argv that prints the ElevenLabs key (`ELEVENLABS_API_KEY` wins) |
+| `films` | shot kinds of the project: `film app tour <words>` runs the command (marks `{out}` `{seconds}` `{w}` `{h}` `{fps}` `{args}`) or the function, which writes `out`. `words` types each word at its line; `version` films every take of the kind again |
+| `commands` | `rvlib-montage <name> [args]`: a command or a function |
+| `trailer` | the unit's hooks: sounds by id, the paths a take's world is, content checks, a line's own take (see Embedding it) |
+| `guard` | a function over the cut's public words, each refusal a line |
+
+A project CLI still works: the `cli` script of `package.json` answers `<cli> commands --json` with its film rows, and a kind of the config wins on the same name.
+
 ## The language
 
 ```

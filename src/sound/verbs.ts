@@ -81,7 +81,8 @@ export async function soundVoice(w: Where, f: VoiceFlags): Promise<void> {
         const v = voiceOf(brand, f.by)
         voice = isRecord(v) ? standinOf(brand, v, f.by ?? DEFAULT_VOICE).voice : v
     }
-    await genVoice({ root: w.root, text: f.text, voice, seed: num('--seed', f.seed, 1), comfy: f.comfy ?? brand?.comfy, elevenKey: brand?.elevenKey, out: resolve(w.cwd, outOf(f.out)), say: w.say })
+    const own = 'comfy' in voice && typeof voice.comfy === 'string' ? voice.comfy : undefined
+    await genVoice({ root: w.root, text: f.text, voice, seed: num('--seed', f.seed, 1), comfy: f.comfy ?? own ?? brand?.comfy, elevenKey: brand?.elevenKey, out: resolve(w.cwd, outOf(f.out)), say: w.say })
 }
 
 /** a sound effect from a prompt: comfy-ts stable-audio, trimmed, its peak at -3 dBFS */
@@ -125,8 +126,8 @@ export async function soundGm(w: Where): Promise<void> {
 export async function soundCredits(w: Where): Promise<void> {
     const { elevenAccount, elevenKey, creditsLine, ELEVEN_SECRET } = await import('./eleven.ts')
     const argv = (await brandSound(w.root))?.elevenKey
-    const key = process.env.ELEVENLABS_API_KEY?.trim() || argv?.length ? elevenKey(argv) : await host().secret(ELEVEN_SECRET)
-    if (!key) throw new Error('no ElevenLabs key: set ELEVENLABS_API_KEY, or name the argv that prints it in the brand (trailer.elevenKey)')
+    const key = process.env.ELEVENLABS_API_KEY?.trim() || (argv?.length ? elevenKey(argv) : await host().secret(ELEVEN_SECRET))
+    if (!key) throw new Error('no ElevenLabs key: set ELEVENLABS_API_KEY, or name the argv that prints it as elevenKey in montage.config.ts')
     const a = await elevenAccount(key)
     if (!a.ok) throw new Error(creditsLine(a))
     w.say(creditsLine(a))

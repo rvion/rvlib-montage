@@ -7,7 +7,8 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { cpus, homedir } from 'node:os'
 import { join } from 'node:path'
-import type { TrailerUnit } from './adapter.ts'
+import { trailer, type TrailerUnit } from './adapter.ts'
+import { brandWithConfig, forgetConfig, loadConfig } from './config.ts'
 import type { Film } from './grammar.ts'
 import type { BrandLike, TrailerLookInput } from './look.ts'
 import type { TrailerSoundInput } from './sound/brand.ts'
@@ -76,7 +77,14 @@ export interface Host {
 
 const KEY = Symbol.for('rvlib-montage.host')
 
-/** the host of a program that embeds nothing: caches under `.montage/`, no brand, no guard, no plan */
+/** the config's unit, made once a read of the config */
+const configUnit = (root: string): TrailerUnit | null => {
+    const c = loadConfig(root)
+    return c?.trailer ? trailer(c.trailer) : null
+}
+
+/** the host of a program that embeds nothing: caches under `.montage/`, its brand, voices, unit and guard from the
+ *  repo's `montage.config.ts` (config.ts), no plan */
 export const DEFAULT_HOST: Host = {
     command: 'rvlib-montage',
     soundCommand: 'rvlib-montage sound',
@@ -91,11 +99,17 @@ export const DEFAULT_HOST: Host = {
     },
     voiceDir: (root) => join(root, '.montage', 'voice'),
     fontCache: () => process.env.MONTAGE_FONT_CACHE || join(homedir(), '.cache', 'rvlib-montage', 'fonts'),
-    loadUnit: async () => null,
-    forgetUnit: () => undefined,
-    loadBrand: async () => null,
+    loadUnit: async (root) => configUnit(root),
+    forgetUnit: (root) => forgetConfig(root),
+    loadBrand: async (root) => {
+        try {
+            return brandWithConfig(loadConfig(root), null, root)
+        } catch (e) {
+            return (e as Error).message
+        }
+    },
     identityLogo: async () => null,
-    guard: async () => null,
+    guard: async (root) => loadConfig(root)?.guard ?? null,
     recording: async (ref) => {
         throw new Error(`film recording ${ref}: this program has no recorder; film clip <file> reads a video`)
     },

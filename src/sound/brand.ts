@@ -1,13 +1,14 @@
-// the voices a brand declares for its trailers (`.shipkit/identity/brand.ts`, its `trailer.voice` and
-// `trailer.voices`): an ElevenLabs voice, a clip comfy-ts clones, a voice comfy-ts designs from words, or the owner's
-// own takes. Pure
+// the voices a project declares for its cuts (`voice` and `voices` of montage.config.ts, or a host's brand under
+// `trailer`): an ElevenLabs voice, a clip comfy-ts clones, a voice comfy-ts designs from words, or the owner's own
+// takes. Pure
 export type TrailerVoice =
     /** ElevenLabs, paid: a voice id of the account or its library */
     | { eleven: string; model?: string; stability?: number; similarity?: number; speed?: number; language?: string }
     /** comfy-ts clones a clean 5 to 10 s clip (repo relative); its transcript, default the text of `<clip>.txt` */
-    | { clone: string; transcript?: string; engine?: string; language?: string }
-    /** comfy-ts designs the voice once from its description (the reference reads `line`), then clones it, free */
-    | { design: string; line?: string; seed?: number; engine?: string; language?: string }
+    | { clone: string; transcript?: string; engine?: string; language?: string; comfy?: string }
+    /** comfy-ts designs the voice once from its description (the reference reads `line`), then clones it, free;
+     *  `comfy` its own module folder, over the brand's */
+    | { design: string; line?: string; seed?: number; engine?: string; language?: string; comfy?: string }
     /** the owner reads it himself (`record` is his name, as the hub says it): each line plays his take of its words,
      *  recorded on the hub's trailer page (takes.ts); until he records one, the `standin` voice reads it (default the
      *  brand's voice). `takes: false` plays the standin on every line, his takes kept for when it is true again;
@@ -76,7 +77,7 @@ export function voiceOf(brand: TrailerSoundInput | undefined, by?: string): Trai
     const v = by === undefined ? (brand?.voice ?? HOUSE_VOICE) : brand?.voices?.[by]
     if (!v) {
         const names = Object.keys(brand?.voices ?? {})
-        throw new Error(`no voice ${by} in the brand: ${names.length ? `its voices are ${names.join(', ')}` : 'it names none (trailer.voices in .shipkit/identity/brand.ts)'}`)
+        throw new Error(`no voice ${by} in the brand: ${names.length ? `its voices are ${names.join(', ')}` : 'it names none (voices in montage.config.ts)'}`)
     }
     const k = kinds(v)
     if (k.length !== 1) throw new Error(`the brand's voice${by ? ` ${by}` : ''} names ${k.length ? k.join(' and ') : 'nothing'}: one of eleven (a voice id), clone (a clip), design (a description) or record (your own takes)`)
