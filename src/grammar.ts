@@ -1434,7 +1434,8 @@ export function parseTrailer(text: string, o: ParseOptions = {}): { trailer: Tra
     /** an `at` as a number now: a time as it is, a mark set once the shots have landed, words of a voice set once it is
      *  heard (`into` the path of the value on the shot, `plus` added to its moment) */
     const landAt = (v: unknown, line: number, s: Shot, set: (at: number) => void, into: (string | number)[], plus = 0): number => {
-        if (typeof v !== 'object' || v === null) return ((v as number | undefined) ?? 0) + plus
+        // rounded to the microsecond: 1.15 + 2 × 0.15 is 1.45, as written by hand, never 1.4500000000000002
+        if (typeof v !== 'object' || v === null) return plus ? +(((v as number | undefined) ?? 0) + plus).toFixed(6) : ((v as number | undefined) ?? 0)
         if ('said' in v) {
             const b = v as SaidAt
             ;(s.beats ??= []).push({ line, said: b.said, offset: b.offset + plus, into })
