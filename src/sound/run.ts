@@ -151,9 +151,9 @@ function sweep(root: string): void {
 export const busyWait = (): string | null => host().machineFull()
 
 /** once per build (once per process outside one), before the first sound that loads this machine: a wait while the
- *  machine is full (busyWait), ended by the build's stop. `SK_SOUND_NOW=1` lifts it for a build whose sounds are made elsewhere (a `run` row that calls a service) */
+ *  machine is full (busyWait), ended by the build's stop. `MONTAGE_SOUND_NOW=1` (or the older `SK_SOUND_NOW=1`) lifts it for a build whose sounds are made elsewhere (a `run` row that calls a service) */
 async function waitCalm(say: (line: string) => void, scope: SoundScope | null): Promise<void> {
-    if (process.env['SK_SOUND_NOW'] === '1') return
+    if (process.env['MONTAGE_SOUND_NOW'] === '1' || process.env['SK_SOUND_NOW'] === '1') return
     for (let waited = 0, full = busyWait(); full != null; waited += 5, full = busyWait()) {
         if (waited === 0) say(full)
         if (waited > 600) throw new Error(`${full}, for 10 minutes`)

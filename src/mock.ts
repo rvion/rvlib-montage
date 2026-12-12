@@ -150,5 +150,5 @@ export async function mockTake(tk: Take, c: { t: Pick<Trailer, 'shots' | 'size' 
             rmSync(part, { force: true })
         }
     }
-    return { ...tk, file: out, stamp: { world: c.world, filmedAt: new Date().toISOString(), seconds, note: 'a placeholder (sk trailer --mock)' } }
+    return { ...tk, file: out, stamp: { world: c.world, filmedAt: new Date().toISOString(), seconds, note: 'a placeholder (--mock)' } }
 }

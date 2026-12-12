@@ -6,7 +6,7 @@ import { basename, join, relative, resolve } from 'node:path'
 import { host } from '../host.ts'
 import { loadConfig } from '../config.ts'
 import { lookOf } from '../look.ts'
-import { LAYOUTS, makeThumbnail, PLACES, type Layout, type ThumbAsk } from './make.ts'
+import { LAYOUTS, makeThumbnail, PLACES, type KeptThumbnail, type Layout, type ThumbAsk } from './make.ts'
 import type { Place } from './poster.ts'
 import { BUILT_IN, defaultRecipe, keptOf, recipeMoment, recipeNamed, type ThumbnailRecipe } from './recipe.ts'
 
@@ -60,7 +60,10 @@ export async function thumbnailVerb(w: Where, f: ThumbnailFlags): Promise<number
     const own = loadConfig(w.root)?.thumbnails ?? {}
     const brand = await host().loadBrand(w.root)
     if (typeof brand === 'string') throw new b.Refused(brand)
-    const name = f.recipe ?? defaultRecipe(l.t, brand !== null, own)
+    // a host's brand may keep the start of every thumbnail of the repo (a game's poster, its lettering and figures)
+    const hostKept = brand && typeof brand === 'object' ? (brand as { thumbnail?: KeptThumbnail }).thumbnail : undefined
+    const fallback = defaultRecipe(l.t, brand !== null, own)
+    const name = f.recipe ?? (fallback === 'card' && hostKept?.layout === 'poster' ? 'poster' : fallback)
     const r: ThumbnailRecipe = recipeNamed(name, own) ?? (() => { throw new b.Refused(`no thumbnail recipe ${name}: ${[...new Set([...Object.keys(BUILT_IN), ...Object.keys(own)])].join(', ')}`) })()
     const makes = r.makes ?? 'thumbnail'
     const stem = basename(file).replace(/\.trailer$/, '')
@@ -103,7 +106,7 @@ export async function thumbnailVerb(w: Where, f: ThumbnailFlags): Promise<number
                   ...(f.figure?.length ? { figure: f.figure } : {}),
               }),
     }
-    const kept = keptOf({ ...r, ...(r.wordmark ? { wordmark: wordmarkOf(r.wordmark) } : {}) })
+    const kept = { ...hostKept, ...keptOf({ ...r, ...(r.wordmark ? { wordmark: wordmarkOf(r.wordmark) } : {}) }) }
     const guard = await host().guard(w.root)
     const t = await makeThumbnail(w.root, ask, {
         cwd: w.cwd,

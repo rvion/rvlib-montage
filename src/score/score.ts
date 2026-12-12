@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { type Score, SCORE_LEAD, type Section, type TrailerError } from '../grammar.ts'
 import { gm, gmName } from './gm.ts'
 import { INST } from './palette.ts'
+import { host } from '../host.ts'
 import { type InstrumentDef, parsePattern, type RowEvent } from './pattern.ts'
 
 export interface ScheduledNote {
@@ -110,7 +111,7 @@ export function compileScore(s: Score, sections: readonly Section[], dir: string
     if (typeof instruments !== 'object' || instruments === null)
         return { score: null, errors: [{ line: s.code?.line ?? s.line, message: 'the code block\'s instruments is no record: export const instruments = { … }' }] }
     const inst: Record<string, InstrumentDef> = { ...(instruments as Record<string, InstrumentDef>) }
-    const names = (): string => `${Object.keys(inst).filter((k) => !gmName(k)).join(', ')}, or gm:<name> (sk sound gm)`
+    const names = (): string => `${Object.keys(inst).filter((k) => !gmName(k)).join(', ')}, or gm:<name> (${host().soundCommand} gm)`
     // a `gm:<name>` track or drum is the General MIDI instrument of that name
     for (const name of [...s.tracks.map((tr) => tr.instrument), ...Object.values(s.drums), ...sections.flatMap((sec) => Object.values(sec.drums))]) {
         const g = gmName(name)

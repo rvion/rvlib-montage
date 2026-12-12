@@ -2,7 +2,7 @@
 // with its sound (and the same passage of a kept version), a version kept, the take file of a shot
 import { constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
-import { brandless, coverImageOf, endcardOf, imageAs, type Loaded, load, mockMark, noThumbnail, Refused, type Say, takesOfLoaded } from './build.ts'
+import { coverImageOf, endcardOf, imageAs, type Loaded, load, mockMark, noThumbnail, Refused, type Say, takesOfLoaded } from './build.ts'
 import { ffmpeg } from './ffmpeg.ts'
 import { momentAt, type Trailer } from './grammar.ts'
 import { coverLead } from './graph.ts'
@@ -16,7 +16,7 @@ const outOf = (l: Pick<Loaded, 'dir'>): string => join(l.dir, 'out')
 /** the built video of a cut, refused when the build never ran */
 function builtOf(l: Pick<Loaded, 'dir' | 'file' | 't'>, cwd: string): string {
     const f = join(outOf(l), `${l.t.name}.mp4`)
-    if (!existsSync(f)) throw new Refused(`no ${relative(cwd, f)}: sk trailer ${relative(cwd, l.file)} first`)
+    if (!existsSync(f)) throw new Refused(`no ${relative(cwd, f)}: ${host().command} ${relative(cwd, l.file)} first`)
     return f
 }
 
@@ -113,7 +113,7 @@ export function shotFacts(folder: string): Record<string, unknown> {
  *  the file the word names); a video built before every build opened on it is covered here. With no word, what to add */
 export async function thumbnailKept(l: Loaded, video: string, say: Say, cwd: string): Promise<void> {
     if (!l.t.thumbnail) {
-        say(`WARN ${relative(cwd, l.file)}: no thumbnail word, so ${relative(cwd, video)} opens on its own frame 0: ${noThumbnail(l.t, basename(l.file).replace(/\.trailer$/, ''), brandless(l.root))}`)
+        say(`WARN ${relative(cwd, l.file)}: no thumbnail word, so ${relative(cwd, video)} opens on its own frame 0: ${noThumbnail(l.t, basename(l.file).replace(/\.trailer$/, ''))}`)
         return
     }
     const pic = thumbnailOfVideo(video)

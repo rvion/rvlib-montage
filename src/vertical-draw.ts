@@ -23,7 +23,7 @@ async function images(root: string, vl: VerticalLook): Promise<Images> {
     for (const p of [vl.lockup?.image, vl.lockup?.logo, vl.watermark?.image, vl.end?.image]) {
         if (!p || out.has(p)) continue
         const abs = join(root, p)
-        if (!existsSync(abs)) throw new Error(`the brand's vertical look names ${p}, which is not in the repo (.shipkit/identity/brand.ts, trailer)`)
+        if (!existsSync(abs)) throw new Error(`the brand's vertical look names ${p}, which is not in the repo (brand.look.vertical in montage.config.ts, or the host's brand)`)
         out.set(p, await loadImage(abs))
     }
     return out

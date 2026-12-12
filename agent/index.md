@@ -14,7 +14,7 @@ This folder is the project's internal wiki and its SPEC. Update the page BEFORE 
 - **Montage never imports shipkit** (the split of 2026-12-12). What the engine needs from a program that embeds it is a hook of `src/host.ts`, with a default that works alone. A hook a host needs is added there, never an import of the host's code. `rvlib-shipkit` is a dev dependency for the gate and the test kit only.
 - **A cache key never moves by accident.** A sound's key holds its command (`host().soundCommand`), a take's key its film line and world, a title's its request. A change there makes every repo film or pay again: change one only on purpose, and say so in the changelog.
 - **Public tree.** No name, no path of a machine, no private repo, no secret, no adult example or fixture: the house's leak audit runs before each release.
-- Owed: some messages still name `sk trailer` and `sk social thumbnail` (the hints of the start and end images); a standalone wording through `host().command`.
+- **Messages name the command a person typed**: `host().command` and `host().soundCommand`, never a host's own name. Env names are `MONTAGE_*`; the older `SK_TRAILER_SIZE`, `SK_TRAILER_FPS`, `SK_TRAILER_DRAFT`, `SK_SOUNDFONT` and `SK_SOUND_NOW` stay read (and the first three set) for the film rows written against them.
 
 | read when… | page |
 |---|---|

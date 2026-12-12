@@ -1,5 +1,5 @@
 // FluidSynth through a General MIDI soundfont: a .mid to a float wav, and that wav read back as samples. The machine's
-// fluidsynth and the house soundfont, SK_SOUNDFONT names another. Used by the score's GM tracks (score/gm-render.ts)
+// fluidsynth and the house soundfont, MONTAGE_SOUNDFONT names another. Used by the score's GM tracks (score/gm-render.ts)
 // and by `sk sound midi`
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -14,10 +14,10 @@ export function fluidsynth(): string {
     return found
 }
 
-/** the soundfont: SK_SOUNDFONT, else GeneralUser GS in ~/.local/share/soundfonts */
+/** the soundfont: MONTAGE_SOUNDFONT (or the older SK_SOUNDFONT), else GeneralUser GS in ~/.local/share/soundfonts */
 export function soundfont(): string {
-    const f = process.env.SK_SOUNDFONT ?? join(homedir(), '.local/share/soundfonts/GeneralUser-GS.sf2')
-    if (!existsSync(f)) throw new Error(`no soundfont ${f}: put GeneralUser-GS.sf2 there, or name one in SK_SOUNDFONT`)
+    const f = process.env.MONTAGE_SOUNDFONT ?? process.env.SK_SOUNDFONT ?? join(homedir(), '.local/share/soundfonts/GeneralUser-GS.sf2')
+    if (!existsSync(f)) throw new Error(`no soundfont ${f}: put GeneralUser-GS.sf2 there, or name one in MONTAGE_SOUNDFONT`)
     return f
 }
 

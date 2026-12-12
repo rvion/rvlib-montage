@@ -150,7 +150,7 @@ export async function load(file: string, root: string, o: { text?: string; dir?:
         // a kept version is history, frozen as approved: the images bind the cut being made, so one kept before them warns
         const kept = basename(dirname(file)) === 'versions' && versionOf(stem) != null
         const missing = o.missing === 'skip' ? null : o.missing === 'warn' || kept ? l.warnings : l.errors
-        if (missing && !t.thumbnail) missing.push({ line: 1, message: noThumbnail(t, stem, brandless(root)) })
+        if (missing && !t.thumbnail) missing.push({ line: 1, message: noThumbnail(t, stem) })
         // every landscape video ends on its end image: the frame a stopped player rests on, the upload of YouTube's end screen
         if (missing && !t.endcard && !upright(t)) missing.push({ line: 1, message: noEndcard(t, stem) })
         if (missing) {
@@ -158,7 +158,7 @@ export async function load(file: string, root: string, o: { text?: string; dir?:
             for (const w of [t.thumbnail, t.endcard]) {
                 if (!w?.file || coverImageOf(l, w.file)) continue
                 const word = w === t.thumbnail ? 'thumbnail' : 'endcard'
-                missing.push({ line: w.line, message: `${word} ${w.file}: no such file in ${relative(root, l.dir) || '.'}/; ${word === 'thumbnail' ? thumbnailHint(t, stem, null, brandless(root)) : endcardHint(t, stem)}` })
+                missing.push({ line: w.line, message: `${word} ${w.file}: no such file in ${relative(root, l.dir) || '.'}/; ${word === 'thumbnail' ? thumbnailHint(t, stem, null, false, host().command) : endcardHint(t, stem, host().command)}` })
                 if (o.missing === 'warn' || kept) t[word] = null
             }
             const last = t.shots.at(-1)
@@ -172,15 +172,12 @@ export async function load(file: string, root: string, o: { text?: string; dir?:
 }
 
 /** what a cut with no start image is told: the word, its form, the command that makes the image and the line */
-export const noThumbnail = (t: Trailer, stem: string, plain = false): string =>
-    `no thumbnail word: every build opens the video on its start image, frame 0 being the picture Reddit, X and the feeds show, the thumbnail a venue takes as an upload. Add it to the header, ${THUMBNAIL_FORM}; ${thumbnailHint(t, stem, null, plain)} (wiki tools/trailer/index.md)`
-
-/** the repo has no brand to draw a start image from: its hint makes the frame as it is (`sk social thumbnail --plain`) */
-export const brandless = (root: string): boolean => !existsSync(join(root, '.shipkit', 'identity', 'brand.ts'))
+export const noThumbnail = (t: Trailer, stem: string): string =>
+    `no thumbnail word: every build opens the video on its start image, frame 0 being the picture Reddit, X and the feeds show, the thumbnail a venue takes as an upload. Add it to the header, ${THUMBNAIL_FORM}; ${thumbnailHint(t, stem, null, false, host().command)} (README, Thumbnails)`
 
 /** what a landscape cut with no end image is told */
 export const noEndcard = (t: Trailer, stem: string): string =>
-    `no endcard word: every landscape video ends on its end image, its last ${COVER_FRAMES} frames, the picture a stopped player or a looping feed rests on, kept beside the kept video. Add it to the header, ${ENDCARD_FORM}; ${endcardHint(t, stem)} (wiki tools/trailer/index.md)`
+    `no endcard word: every landscape video ends on its end image, its last ${COVER_FRAMES} frames, the picture a stopped player or a looping feed rests on, kept beside the kept video. Add it to the header, ${ENDCARD_FORM}; ${endcardHint(t, stem, host().command)} (README, Thumbnails)`
 
 /** the file a `thumbnail` or `endcard` word names: from the .trailer's folder; null when it is not there */
 export const coverImageOf = (l: Pick<Loaded, 'dir'>, file: string): string | null => {
@@ -367,7 +364,7 @@ export async function soundFile(l: Pick<Loaded, 'root' | 'file' | 'unit'>, req: 
     const got = own ? await own(req.text) : null
     if (got) return got
     const house = await houseSound()
-    if (!house) throw new Refused(`${relative(l.root, l.file)}:${req.line}: ${req.kind} ${req.run ? 'run' : req.prompt ? `"${req.text}"` : req.text} is no file, and neither a trailer unit (a <name>.shipkit.ts default-exporting trailer({ sound })) nor the house's sound maker makes it`)
+    if (!house) throw new Refused(`${relative(l.root, l.file)}:${req.line}: ${req.kind} ${req.run ? 'run' : req.prompt ? `"${req.text}"` : req.text} is no file, and neither the trailer unit's sound (trailer.sound in montage.config.ts, or the host's unit) nor the sound maker makes it`)
     return house.resolveSound(l.root, req, say, takes)
 }
 
@@ -534,7 +531,7 @@ export function montage(t: Trailer, file: string): string {
     return [
         `# Montage: ${t.name}`,
         '',
-        `Written from \`${file}\` by every \`sk trailer\` build: edit the .trailer, never this file.`,
+        `Written from \`${file}\` by every \`${host().command}\` build: edit the .trailer, never this file.`,
         '',
         `${secs(total(t))}, ${t.size[0]}x${t.size[1]} at ${t.fps} fps, ${t.shots.length} shots${m ? `, music \`${m.song}\` from ${clockText(m.from)}` : ''}${t.score ? `, its own score from ${clockText(t.timelineAt ?? 0)}` : ''}${!m && !t.score ? ', no music' : ''}${t.sections.length ? `, ${t.sections.length} sections: ${t.sections.map((x) => x.name).join(', ')}` : ''}${t.fadeIn ? `, opens from black over ${secs(t.fadeIn)}` : ''}.`,
         '',

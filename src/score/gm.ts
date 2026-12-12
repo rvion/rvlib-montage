@@ -1,6 +1,7 @@
 // the General MIDI instruments a score track plays through the soundfont: the 128 programs and the drum keys by name,
 // and `gm()`, the instrument data a `gm:<name>` track or a code block names. Pure: FluidSynth renders them (gm-render.ts)
 import type { InstrumentDef } from './pattern.ts'
+import { host } from '../host.ts'
 
 /** the 128 programs in order, each a short kebab name */
 export const GM_PROGRAMS = [
@@ -67,7 +68,7 @@ export function gmVoice(name: string | number, kit: GmOptions['kit'] = 0): GmVoi
 /** the instrument a track plays through the soundfont: `gm('strings', { vol: 0.7, pan: -0.3 })`, `gm(48)`, `gm('kick', { kit: 'brush' })` */
 export function gm(name: string | number, o: GmOptions = {}): InstrumentDef {
     const v = gmVoice(name, o.kit)
-    if (!v) throw new Error(`gm ${name}: no General MIDI program or drum of that name (sk sound gm lists them)`)
+    if (!v) throw new Error(`gm ${name}: no General MIDI program or drum of that name (${host().soundCommand} gm lists them)`)
     return {
         osc: 'gm',
         gm: v,

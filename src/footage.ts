@@ -178,7 +178,9 @@ async function commandTake(tk: Take, f: Exclude<TakeFilm, { kind: 'url' | 'page'
     if (f.kind === 'cli' && c.cli === null) throw new Error(`shot ${tk.shot.name} (line ${f.line}): film ${f.argv.join(' ')} needs the project CLI (the cli script of package.json)`)
     const argv = f.kind === 'run' ? ['sh', '-c', runCommand(f, { out: part, seconds, size: c.t.size, fps: c.t.fps })] : cliArgv(c.cli!, f, part, seconds, tk.argv)
     // the cut's frame and rate: a row that films at the cut's size reads them; a draft's row may film smaller and quicker
-    const env = { ...process.env, SK_TRAILER_SIZE: `${c.t.size[0]}x${c.t.size[1]}`, SK_TRAILER_FPS: String(c.t.fps), ...(c.draft ? { SK_TRAILER_DRAFT: '1' } : {}) }
+    // MONTAGE_* names, and the older SK_TRAILER_* ones for the film rows written against them
+    const size = `${c.t.size[0]}x${c.t.size[1]}`
+    const env = { ...process.env, MONTAGE_SIZE: size, MONTAGE_FPS: String(c.t.fps), SK_TRAILER_SIZE: size, SK_TRAILER_FPS: String(c.t.fps), ...(c.draft ? { MONTAGE_DRAFT: '1', SK_TRAILER_DRAFT: '1' } : {}) }
     const p = Bun.spawn(argv, { cwd: c.root, stdout: 'pipe', stderr: 'pipe', env })
     const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
     const said = `${out}${err}`.trim()

@@ -198,19 +198,19 @@ function shotAtMoment(t: Pick<Trailer, 'shots'>, at: number): { name: string; of
     return { name: t.shots[i]?.name ?? '<shot>', offset: Math.max(0, at - (st[i] ?? 0)) }
 }
 
-/** the commands that make an image from a frame of a shot preview (`sk trailer shot`, which never ships, so it builds
- *  before the cut has its images), run in the .trailer's folder, then the line to write; the file named after the cut
- *  (`<stem>-thumbnail.jpg`, `<stem>-endcard.png`), so the cuts of one folder never share one */
-const imageHint = (t: Pick<Trailer, 'shots'>, at: number, flags: string[], word: 'thumbnail' | 'endcard', stem: string): string => {
+/** the command that makes an image from a frame of a shot preview (`<command> thumbnail`, which films the preview, never
+ *  ships, so it builds before the cut has its images), run in the .trailer's folder, then the line to write; the file
+ *  named after the cut (`<stem>-thumbnail.jpg`, `<stem>-endcard.png`), so the cuts of one folder never share one */
+const imageHint = (t: Pick<Trailer, 'shots'>, at: number, flags: string[], word: 'thumbnail' | 'endcard', stem: string, command: string): string => {
     const s = shotAtMoment(t, at)
     const file = `${stem}-${word === 'thumbnail' ? 'thumbnail.jpg' : 'endcard.png'}`
-    return `make it in the .trailer's folder from a frame of the shot preview: sk trailer shot ${s.name} ${stem}.trailer, then sk social thumbnail out/shot-${s.name}.mp4 --at ${n2(s.offset)}${flags.map((x) => ` ${x}`).join('')} --out ${file}, then write: ${word} ${file}`
+    return `make it in the .trailer's folder from a frame of the shot preview: ${command} thumbnail${word === 'endcard' ? ' endcard' : ''} ${stem}.trailer --shot ${s.name} --at ${n2(s.offset)}${flags.map((x) => ` ${x}`).join('')}, which writes ${file}, then write: ${word} ${file}`
 }
 
 /** how a cut makes its start image: the frame of `old` when the cut had a drawn line, its recipe kept, else the first
  *  titled shot that films the product (its words are the hook) half way in, else the first titled one, else the first;
- *  an upright cut's frame plain, on its shot's first frame; `plain` too in a repo with no brand to draw it from */
-export function thumbnailHint(t: Pick<Trailer, 'shots' | 'size' | 'vertical' | 'sections' | 'timelineAt'>, stem: string, old: OldThumbnail | null = null, plain = false): string {
+ *  an upright cut's frame plain, on its shot's first frame; `command` the one a person types to run the engine */
+export function thumbnailHint(t: Pick<Trailer, 'shots' | 'size' | 'vertical' | 'sections' | 'timelineAt'>, stem: string, old: OldThumbnail | null = null, plain = false, command = 'rvlib-montage'): string {
     const up = upright(t)
     let at: number
     if (old) at = (momentAt(t, old.at, false) ?? 0) + old.plus
@@ -221,7 +221,7 @@ export function thumbnailHint(t: Pick<Trailer, 'shots' | 'size' | 'vertical' | '
         at = i < 0 ? 0 : starts(t)[i]! + (up ? 0 : s!.length / 2)
     }
     const flags = (old?.flags ?? []).map(([k, v]) => `--${k === 'words' ? 'line' : k} ${shell(k === 'crop' ? asShares(v, t.size) : v)}`)
-    return imageHint(t, at, [...flags, ...(up || plain || old?.plain ? ['--plain'] : [])], 'thumbnail', stem)
+    return imageHint(t, at, [...flags, ...(up || plain || old?.plain ? ['--plain'] : [])], 'thumbnail', stem, command)
 }
 
 /** a pixel crop of the full cut as shares of its frame, so it shows the same part of a draft's smaller frame */
@@ -232,11 +232,11 @@ const asShares = (crop: string, [W, H]: readonly [number, number]): string => {
 }
 
 /** how a landscape cut makes its end image: the last frame its ending holds, before a fade out */
-export function endcardHint(t: Pick<Trailer, 'shots' | 'fps'>, stem: string): string {
+export function endcardHint(t: Pick<Trailer, 'shots' | 'fps'>, stem: string, command = 'rvlib-montage'): string {
     const last = t.shots.at(-1)
     // half a frame before the last one starts: the seek keeps the first frame at or after it
     const at = total(t) - (last && last.cut.seconds > 0 ? last.cut.seconds : 0) - 1.5 / t.fps
-    return imageHint(t, Math.max(0, at), ['--plain'], 'endcard', stem)
+    return imageHint(t, Math.max(0, at), [], 'endcard', stem, command)
 }
 
 export const WATERMARK_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
@@ -1003,7 +1003,7 @@ function coreFilm(kind: string, ws: Word[], line: number): Film {
         }
         case 'recording': {
             const ref = ws[1]?.text ?? ''
-            if (!/^([a-z0-9][a-z0-9-]*\/)?[a-z0-9][a-z0-9-]*$/.test(ref)) bad(`film recording wants a recording's name, or <repo>/<name> (sk rec lists them), got ${ref || 'nothing'}`)
+            if (!/^([a-z0-9][a-z0-9-]*\/)?[a-z0-9][a-z0-9-]*$/.test(ref)) bad(`film recording wants a recording's name, or <repo>/<name> (the host's recorder lists them), got ${ref || 'nothing'}`)
             pairs(`film recording ${ref}`, ws.slice(2), {})
             return { kind: 'clip', line, path: '', recording: ref }
         }
