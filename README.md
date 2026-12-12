@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="#start">Start</a> · <a href="#what-it-can-do">What it can do</a> · <a href="#the-commands">Commands</a> · <a href="#project-config">Config</a> · <a href="#the-language">The language</a> · <a href="#embedding-it">Embedding it</a>
+  <a href="#start">Start</a> · <a href="#what-it-can-do">What it can do</a> · <a href="#made-with-montage">Made with montage</a> · <a href="#the-commands">Commands</a> · <a href="#project-config">Config</a> · <a href="#the-language">The language</a> · <a href="#embedding-it">Embedding it</a>
 </p>
 
 Every frame of this GIF comes from one text file, [`examples/tour/main.trailer`](examples/tour/main.trailer), and one command, `rvlib-montage examples/tour`. There is no editor and no timeline to drag. You change a line and build again, and only what that line touches is made again: the rest comes from the cache.
@@ -91,6 +91,57 @@ section open 4bars
 </table>
 
 And more: grids and slanted splits of several takes, upright shorts with their own lockup and end card, versions you keep and compare, a project's own shot kinds and commands in [`montage.config.ts`](#project-config), and a cache keyed on each take's line and the git tree it shows, so a take films again only when it must.
+
+## Made with montage
+
+### Chimeron, a game by Pinky Plush
+
+<p align="center">
+  <img src="docs/readme/chimeron.gif" alt="Chimeron's trailer: a spirit snares a foe with roots, then a comet falls on it; then the logo pops over the town" width="520" />
+</p>
+
+The trailer of Chimeron: Spirit Bound, a monster-collecting action RPG, is one `.trailer` file: 89 shots over 2:51, 38 sections, every title and cut, and its whole score written beside the shots. The game films itself: `film battle`, `film play`, `film scene` and `film still` are Chimeron's own shot kinds, so each shot is a fight or a walk the game plays again from its words, and films again when the game changes.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/readme/chimeron-region.webp" alt="a town of the game, the hero as a red spirit on a path, the title Wander a whole region in their skin" /></td>
+<td width="50%"><img src="docs/readme/chimeron-looks.webp" alt="the hero among spirits of many looks, the title Spirits come in many looks" /></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/readme/chimeron-games.webp" alt="nine minigames playing in a grid, the title Games in every corner" /></td>
+<td width="50%"><img src="docs/readme/chimeron-logo.webp" alt="the logo Chimeron Spirit Bound over the town from above" /></td>
+</tr>
+</table>
+
+The two shots of the GIF, as the file writes them (the logo's section plays eight tracks, four shown):
+
+```
+section drop2 2bars
+  drums k=warKick s=warSnare c=warCrash t=warTimp a=warTimpA B=warBoom R=warRiser
+  play * TB.drop
+shot combo 3.2s
+  film play 258,356 "spheres:full fight:taupinard:50@le-pre-fleuri range:4 reach:7 skills:1 auto*480" team sylvaure,givreon form sylvaure party 60 moves graine-sangsue,maree-de-racines/comete-glaciaire zoom 0.75 pitch 50 look flotte player her
+  from 1s
+  title "Snare it…" at 0.4s for 1.4s style line place top
+  title "…drop the sky on it." at 1.9s for 1.3s style line place top
+  flash at 3s for 0.2s
+  shake at 3s for 0.4s strength 0.7
+  cut hard
+
+section logo 3bars grid 4
+  play lead "v15:@brass:A4/4 E5/12 | F#5/4 D5/28"
+  play padA "v13:@choir:F#4/48"
+  play bass "v14:@lowstr:D2/48"
+  play drums "v15:B/16 | -/32"
+shot logo 6s
+  film still 320,406 zoom 2.6 time 19:40 player him
+  push 1.06
+  title "Chimeron\nSpirit Bound" at 0s for 6s style logo in pop 0.4s
+  shake at 0s for 0.5s strength 0.8
+  title "Coming soon." at 3s for 2.4s style line in letters 0.6s
+```
+
+The pre-alpha trailer, an earlier cut, is on [YouTube](https://youtu.be/e_01WHHhO08). The game: [pinkyplushstudio.com](https://www.pinkyplushstudio.com/chimeron-spirit-bound).
 
 ## Start
 
