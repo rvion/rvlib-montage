@@ -28,13 +28,14 @@ usage
                 [--layout card|poster] [--place left|right|center] [--wordmark <png>|logo] [--tag <words>]… [--figure <png>]…
                 [--studio <png>] [--video <mp4> | --frame <still>] [--plain] [--out <file>]
                                                       the start image (or end image) from a frame of a shot preview
+  rvlib-montage init [name]                           a first film that renders at once, and its config
 
 No file: the one .trailer under trailer/<name>/. A folder: its main.trailer. Outputs land in trailer/<name>/out/.
 A project's brand, voices, film kinds and commands: montage.config.ts at its root (the README, Project config).
 The language: https://github.com/rvion/rvlib-montage#the-language
 `
 
-const VERBS = new Set(['check', 'shot', 'section', 'score', 'levels', 'clip', 'keep', 'footage', 'watch', 'prune', 'sound', 'thumbnail'])
+const VERBS = new Set(['check', 'shot', 'section', 'score', 'levels', 'clip', 'keep', 'footage', 'watch', 'prune', 'sound', 'thumbnail', 'init'])
 const VALUED = new Set(['--variant', '--version', '--pad', '--root', '--by', '--eleven', '--model', '--stability', '--similarity', '--speed', '--clone', '--transcript', '--design', '--design-line', '--design-seed', '--engine', '--language', '--comfy', '--seed', '--take', '--offset', '--mask', '--tweak', '--out', '--seconds', '--shot', '--at', '--video', '--frame', '--crop', '--title', '--line', '--chip', '--badge', '--layout', '--place', '--wordmark', '--studio', '--tag', '--figure'])
 
 /** the words and the flags of argv; `--refilm` takes a value only when the next word is no flag and names shots */
@@ -109,6 +110,8 @@ async function main(argv: readonly string[]): Promise<number> {
             case 'footage': return await v.footageVerb(w, { names: need('shot names (a,b)'), file: words[0] })
             case 'watch': return await v.watchVerb(w, { file: words[0], final: flags['--final'] === true })
             case 'prune': return await v.pruneVerb(w, { dry: flags['--dry'] === true })
+            case 'init':
+                return await (await import('./init.ts')).initVerb(w, { name: words[0] })
             case 'thumbnail': {
                 const { thumbnailVerb, recipeLines } = await import('./thumbnail/verb.ts')
                 const { BUILT_IN } = await import('./thumbnail/recipe.ts')

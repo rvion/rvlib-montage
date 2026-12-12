@@ -48,7 +48,8 @@ footage rings 4bars
 ```
 
 ```sh
-rvlib-montage examples/hello        # → examples/hello/out/hello.mp4, hello.strip.png, hello.montage.md
+rvlib-montage init                  # → trailer/hello/main.trailer, montage.config.ts, the start and end images
+rvlib-montage trailer/hello         # → trailer/hello/out/hello.mp4, hello.strip.png, hello.montage.md
 ```
 
 Every build also writes a strip, the middle frame of every shot on one picture, to read a cut at a glance:
@@ -80,6 +81,7 @@ bun add rvlib-montage               # the engine, in a program
 | `rvlib-montage watch [file]` | build again after each save |
 | `rvlib-montage prune [--dry]` | trim the cache to what the cuts use |
 | `rvlib-montage sound voice\|sfx\|music\|midi\|measure\|gm\|credits` | the sound makers a cut's sound words run |
+| `rvlib-montage init [name]` | a first film, `trailer/<name>/main.trailer` (default `hello`), a `montage.config.ts` when the repo has none, and its start and end images: `rvlib-montage trailer/<name>` builds it in seconds, offline |
 | `rvlib-montage thumbnail [recipe] [file]` | the start image (or end image) from a frame of a shot preview, by a recipe; `thumbnail list` names them (below, Thumbnails) |
 
 No file: the one `.trailer` under `trailer/<name>/`. A folder: its `main.trailer`. Outputs land in `out/` beside the file, with a `.gitignore` of their own. The cache lives in `.montage/cache/` of the repo.

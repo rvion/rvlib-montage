@@ -68,6 +68,9 @@ export function shotAtMoment(t: Pick<Trailer, 'shots'>, at: number): { name: str
     return { name: t.shots[i]?.name ?? '', offset: Math.max(0, at - (st[i] ?? 0)) }
 }
 
+/** a shot's middle to the millisecond, an upright cut's first frame */
+const middle = (t: Pick<Trailer, 'size' | 'vertical'>, s: { length: number }): number => (upright(t) ? 0 : Math.round((s.length / 2) * 1000) / 1000)
+
 /** the frame a recipe takes: a shot and the seconds into its preview */
 export function recipeMoment(t: Pick<Trailer, 'shots' | 'size' | 'vertical' | 'fps'>, r: ThumbnailRecipe): { shot: string; at: number } {
     if (t.shots.length === 0) throw new Error('the cut has no shot to take a frame from')
@@ -81,12 +84,12 @@ export function recipeMoment(t: Pick<Trailer, 'shots' | 'size' | 'vertical' | 'f
     if (r.shot !== undefined && r.shot !== 'first') {
         const s = t.shots.find((x) => x.name === r.shot)
         if (!s) throw new Error(`no shot ${r.shot}: ${t.shots.map((x) => x.name).join(', ')}`)
-        return { shot: s.name, at: r.at ?? (upright(t) ? 0 : s.length / 2) }
+        return { shot: s.name, at: r.at ?? middle(t, s) }
     }
     // the first titled shot that films the product (its words are the hook), else the first titled one, else the first
     const titled = t.shots.filter((x) => x.titles.length > 0)
     const s = titled.find((x) => x.film !== null && x.film.kind !== 'card' && x.film.kind !== 'image') ?? titled[0] ?? t.shots[0]!
-    return { shot: s.name, at: r.at ?? (upright(t) ? 0 : s.length / 2) }
+    return { shot: s.name, at: r.at ?? middle(t, s) }
 }
 
 /** what a recipe keeps under the ask, for the drawing: its poster's parts and words */
